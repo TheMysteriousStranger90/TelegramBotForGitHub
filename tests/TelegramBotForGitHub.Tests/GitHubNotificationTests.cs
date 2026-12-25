@@ -364,6 +364,7 @@ public sealed class GitHubNotificationTests
         Assert.Equal(HttpStatusCode.OK, await PostAsync(eventType, JsonSerializer.Serialize(payload)));
         var message = Assert.Single(_bot.Sent);
         Assert.Equal(ParseMode.Html, message.ParseMode);
+        Assert.True(message.LinkPreviewOptions?.IsDisabled, "The preview of the repository is larger than the message.");
         Assert.True(Assert.Single(_logged).Success);
         return XDocument.Parse($"<r>{message.Text}</r>", LoadOptions.PreserveWhitespace).Root!.Value;
     }

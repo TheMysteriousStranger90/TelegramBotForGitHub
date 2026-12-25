@@ -59,7 +59,12 @@ namespace TelegramBotForGitHub.Services
         {
             try
             {
-                await _botClient.SendMessage(chatId, message, parseMode: Telegram.Bot.Types.Enums.ParseMode.Html, cancellationToken: cancellationToken);
+                await _botClient.SendMessage(
+                    chatId,
+                    message,
+                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
+                    linkPreviewOptions: new LinkPreviewOptions { IsDisabled = true },
+                    cancellationToken: cancellationToken);
                 _logger.LogInformation("Notification sent to chat {ChatId}", chatId);
             }
             catch (Exception ex)

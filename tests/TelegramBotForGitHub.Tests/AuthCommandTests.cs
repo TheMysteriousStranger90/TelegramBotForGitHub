@@ -26,7 +26,8 @@ public sealed class AuthCommandTests
         await ExecuteAsync(ChatType.Private);
 
         // Assert
-        Assert.Contains(_bot.Edited, message => message.Text?.Contains(AuthUrl) == true);
+        var link = Assert.Single(_bot.Edited, message => message.Text?.Contains(AuthUrl) == true);
+        Assert.True(link.LinkPreviewOptions?.IsDisabled);
     }
 
     [Theory]

@@ -98,7 +98,10 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
 
             await _bot.EditMessageText(
                 chatId, processing.MessageId,
-                text, parseMode: ParseMode.Html, cancellationToken: cancellationToken);
+                text,
+                parseMode: ParseMode.Html,
+                linkPreviewOptions: new LinkPreviewOptions { IsDisabled = true },
+                cancellationToken: cancellationToken);
 
             _logger.LogInformation("Sent auth link to user {UserId}", userId);
         }
