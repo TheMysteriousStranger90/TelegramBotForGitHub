@@ -9,41 +9,41 @@ public class HelpCommand : TextBasedCommand
     protected override string Pattern => "help";
 
     private const string HelpMessage =
-        @"📖 **GitHub Bot Commands:**
+        @"📖 <b>GitHub Bot Commands:</b>
 
-**Authentication:**
+<b>Authentication:</b>
 /auth - Authorize with GitHub
 /logout - Logout from GitHub
 
-**Info:**
+<b>Info:</b>
 /help - Show this help message
 /start - Show welcome message
 /status - Show connection status
 
-**Profile:**
+<b>Profile:</b>
 /profile - Show your GitHub profile
 /myrepos - Show your GitHub repositories
 /myissues - Show your GitHub issues
 /mypullrequests - Show your GitHub pull requests
 /mynotifications - Show your GitHub notifications
 
-**Another User's Info:**
-/userrepos <username> - Show user's repositories
-/userissues <username> - Show user's issues
-/userpullrequests <username> - Show user's pull requests
-/usernotifications <username> - Show user's notifications
+<b>Another User's Info:</b>
+/userrepos &lt;username&gt; - Show user's repositories
+/userissues &lt;username&gt; - Show user's issues
+/userpullrequests &lt;username&gt; - Show user's pull requests
+/usernotifications &lt;username&gt; - Show user's notifications
 
-**Repository Management:**
+<b>Repository Management:</b>
 /subrepos - List your subscribed repositories
-/subscribe <repo> - Subscribe to repository notifications
-/unsubscribe <repo> - Unsubscribe from repository
+/subscribe &lt;repo&gt; - Subscribe to repository notifications
+/unsubscribe &lt;repo&gt; - Unsubscribe from repository
 /subnotifications - List your subscribed notifications
 
-**Examples:**
+<b>Examples:</b>
 /subscribe microsoft/dotnet
 /unsubscribe microsoft/dotnet
 
-**Notification Types:**
+<b>Notification Types:</b>
 • 🔄 Push events
 • 🔀 Pull requests (opened, closed, merged)
 • 🐛 Issues (opened, closed, reopened)
@@ -51,7 +51,7 @@ public class HelpCommand : TextBasedCommand
 • 🚀 Releases
 • ✅ CI/CD status updates
 
-**Tips:**
+<b>Tips:</b>
 • Use /auth first to connect your GitHub account
 • Subscribe to repositories to get real-time notifications
 • Check /mynotifications regularly for updates";
@@ -64,6 +64,6 @@ public class HelpCommand : TextBasedCommand
         await _telegramClient.SendMessage(
             chatId: message.Chat.Id,
             text: HelpMessage,
-            parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
+            parseMode: Telegram.Bot.Types.Enums.ParseMode.Html,
             cancellationToken: cancellationToken);
 }

@@ -1,118 +1,59 @@
 ﻿using Telegram.Bot;
 using Telegram.Bot.Types;
+using Telegram.Bot.Types.Enums;
 using TelegramBotForGitHub.Commands.Core;
-using System.Text;
 using TelegramBotForGitHub.Models;
+using TelegramBotForGitHub.Services;
 using TelegramBotForGitHub.Services.Interfaces;
 
 namespace TelegramBotForGitHub.Commands.GitHubCommands;
 
-public class ProfileCommand : TextBasedCommand
+public sealed class ProfileCommand(
+    ITelegramBotClient telegramClient,
+    IGitHubAuthService authService,
+    GitHubApiClient gitHub) : TextBasedCommand
 {
     protected override string Pattern => "profile";
-    private readonly ITelegramBotClient _telegramClient;
-    private readonly IGitHubAuthService _authService;
-
-    public ProfileCommand(ITelegramBotClient telegramClient, IGitHubAuthService authService)
-    {
-        _telegramClient = telegramClient;
-        _authService = authService;
-    }
 
     public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
-        var userId = message.From!.Id;
-        
-        try
-        {
-            var isAuthorized = await _authService.IsUserAuthorizedAsync(userId, cancellationToken);
-            
-            if (!isAuthorized)
-            {
-                await _telegramClient.SendMessage(
-                    chatId: message.Chat.Id,
-                    text: "🔐 You need to authorize first. Use `/auth` command to connect your GitHub account.",
-                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: cancellationToken);
-                return;
-            }
-
-            var token = await _authService.GetUserTokenAsync(userId, cancellationToken);
-            if (token == null)
-            {
-                await _telegramClient.SendMessage(
-                    chatId: message.Chat.Id,
-                    text: "❌ Authorization token not found. Please use `/auth` to authorize again.",
-                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: cancellationToken);
-                return;
-            }
-
-            var userInfo = await _authService.GetUserProfileAsync(token.AccessToken, cancellationToken);
-            if (userInfo == null)
-            {
-                await _telegramClient.SendMessage(
-                    chatId: message.Chat.Id,
-                    text: "❌ Failed to retrieve GitHub profile. Please try again later.",
-                    cancellationToken: cancellationToken);
-                return;
-            }
-
-            var profileMessage = FormatProfileMessage(userInfo);
-
-            await _telegramClient.SendMessage(
-                chatId: message.Chat.Id,
-                text: profileMessage,
-                parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: cancellationToken);
-        }
-        catch (Exception)
-        {
-            await _telegramClient.SendMessage(
-                chatId: message.Chat.Id,
-                text: "❌ An error occurred while fetching your profile. Please try again later.",
-                cancellationToken: cancellationToken);
-        }
+        await telegramClient.SendMessage(
+            message.Chat.Id,
+            await GetTextAsync(message, cancellationToken),
+            parseMode: ParseMode.Html,
+            cancellationToken: cancellationToken);
     }
 
-    private string FormatProfileMessage(GitHubUserProfile userInfo)
+    private async Task<string> GetTextAsync(Message message, CancellationToken cancellationToken)
     {
-        var sb = new StringBuilder();
-        
-        sb.AppendLine("👤 **GitHub Profile**");
-        sb.AppendLine();
-        
-        sb.AppendLine($"**Name:** {EscapeMarkdown(userInfo.Name ?? userInfo.Login)}");
-        sb.AppendLine($"**Username:** `{userInfo.Login}`");
-        
-        if (!string.IsNullOrEmpty(userInfo.Bio))
+        var token = message.From is { } user
+            ? await authService.GetUserTokenAsync(user.Id, cancellationToken)
+            : null;
+        if (token is null)
         {
-            sb.AppendLine($"**Bio:** {EscapeMarkdown(userInfo.Bio)}");
+            return MyGitHubCommand.NotConnectedText;
         }
-        
-        sb.AppendLine($"**Public Repos:** {userInfo.PublicRepos}");
-        sb.AppendLine($"**Followers:** {userInfo.Followers}");
-        sb.AppendLine($"**Following:** {userInfo.Following}");
-        
-        sb.AppendLine();
-        sb.AppendLine($"🔗 [View on GitHub]({userInfo.HtmlUrl})");
-        
-        return sb.ToString();
+
+        var result = await gitHub.GetProfileAsync(token.AccessToken, cancellationToken);
+        return result.Value is { } profile ? Format(profile) : GitHubListing.Describe(result.Error);
     }
 
-    private string EscapeMarkdown(string text)
+    private static string Format(GitHubUserProfile profile)
     {
-        if (string.IsNullOrEmpty(text))
-            return string.Empty;
-        
-        var specialChars = new[] { '*', '_', '[', ']', '(', ')', '~', '`', '>', '#', '+', '-', '=', '|', '{', '}', '.', '!' };
-        
-        var escaped = text;
-        foreach (var ch in specialChars)
-        {
-            escaped = escaped.Replace(ch.ToString(), $"\\{ch}");
-        }
-        
-        return escaped;
+        var bio = string.IsNullOrWhiteSpace(profile.Bio)
+            ? string.Empty
+            : $"<b>Bio:</b> {TelegramHtml.Escape(TelegramHtml.Truncate(profile.Bio, 500))}\n";
+
+        return $"""
+            👤 <b>GitHub Profile</b>
+
+            <b>Name:</b> {TelegramHtml.Escape(profile.Name ?? profile.Login)}
+            <b>Username:</b> {TelegramHtml.Code(profile.Login)}
+            {bio}<b>Public Repos:</b> {profile.PublicRepos}
+            <b>Followers:</b> {profile.Followers}
+            <b>Following:</b> {profile.Following}
+
+            🔗 {TelegramHtml.Link("View on GitHub", profile.HtmlUrl)}
+            """;
     }
 }

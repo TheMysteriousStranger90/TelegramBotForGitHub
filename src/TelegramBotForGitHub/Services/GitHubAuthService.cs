@@ -126,33 +126,6 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task<GitHubUserProfile?> GetUserProfileAsync(string accessToken, CancellationToken cancellationToken)
-        {
-            try
-            {
-                _httpClient.DefaultRequestHeaders.Clear();
-                _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {accessToken}");
-                _httpClient.DefaultRequestHeaders.Add("User-Agent", "TelegramBotForGitHub");
-                _httpClient.DefaultRequestHeaders.Add("Accept", "application/vnd.github+json");
-
-                var response = await _httpClient.GetAsync("https://api.github.com/user", cancellationToken);
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    _logger.LogError("Failed to get user profile. Status: {StatusCode}", response.StatusCode);
-                    return null;
-                }
-
-                var content = await response.Content.ReadAsStringAsync(cancellationToken);
-                return JsonConvert.DeserializeObject<GitHubUserProfile>(content);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting user profile");
-                return null;
-            }
-        }
-
         public async Task<GitHubOAuthToken?> GetUserTokenAsync(long userId, CancellationToken cancellationToken)
         {
             try

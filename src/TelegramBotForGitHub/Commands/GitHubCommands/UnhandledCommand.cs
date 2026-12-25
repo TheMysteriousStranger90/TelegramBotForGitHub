@@ -1,5 +1,4 @@
-﻿using System.Net;
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
 using Telegram.Bot;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
@@ -40,7 +39,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                 text: $"""
                     ❓ <b>Unknown command</b>
 
-                    I don't recognize the command <code>/{WebUtility.HtmlEncode(shownName)}</code>.
+                    I don't recognize the command <code>/{TelegramHtml.Escape(shownName)}</code>.
 
                     <b>Available commands:</b>
                     • /help - Show all available commands

@@ -14,6 +14,7 @@ var builder = FunctionsApplication.CreateBuilder(args);
 builder.Services.AddBotConfiguration(builder.Configuration);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHttpClient();
+builder.Services.AddGitHubApiClient();
 
 builder.Services.AddSingleton<ITelegramBotClient>(provider =>
     new TelegramBotClient(provider.GetRequiredService<IOptions<TelegramConfiguration>>().Value.Token));

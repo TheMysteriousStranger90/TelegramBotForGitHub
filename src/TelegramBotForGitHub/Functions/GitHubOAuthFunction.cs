@@ -4,6 +4,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Net;
 using Telegram.Bot;
+using TelegramBotForGitHub.Commands.Core;
+using TelegramBotForGitHub.Services;
 using TelegramBotForGitHub.Services.Interfaces;
 
 namespace TelegramBotForGitHub.Functions
@@ -13,17 +15,20 @@ namespace TelegramBotForGitHub.Functions
         private readonly ILogger<GitHubOAuthFunction> _logger;
         private readonly IHostApplicationLifetime _lifetime;
         private readonly IGitHubAuthService _authService;
+        private readonly GitHubApiClient _gitHub;
         private readonly ITelegramBotClient _telegramBotClient;
 
         public GitHubOAuthFunction(
             ILogger<GitHubOAuthFunction> logger,
             IGitHubAuthService authService,
+            GitHubApiClient gitHub,
             ITelegramBotClient telegramBotClient,
             IHostApplicationLifetime lifetime)
         {
             _logger = logger;
             _lifetime = lifetime;
             _authService = authService;
+            _gitHub = gitHub;
             _telegramBotClient = telegramBotClient;
         }
 
@@ -63,22 +68,28 @@ namespace TelegramBotForGitHub.Functions
                     return CreateErrorResponse(req, "Failed to complete authorization.");
                 }
 
-                var userProfile = await _authService.GetUserProfileAsync(token.AccessToken, cancellationToken);
+                var userProfile = (await _gitHub.GetProfileAsync(token.AccessToken, cancellationToken)).Value;
                 if (userProfile != null)
                 {
-                    var successMessage = $"✅ **Authorization Successful!**\n\n" +
-                                       $"Welcome, {userProfile.Name ?? userProfile.Login}!\n\n" +
-                                       $"Your GitHub account has been successfully connected.\n" +
-                                       $"You can now use all bot features:\n\n" +
-                                       $"• `/profile` - View your GitHub profile\n" +
-                                       $"• `/myrepos` - List your repositories\n" +
-                                       $"• `/subscribe owner/repo` - Subscribe to notifications\n" +
-                                       $"Happy coding! 🚀";
+                    var successMessage = $"""
+                        ✅ <b>Authorization Successful!</b>
+
+                        Welcome, {TelegramHtml.Escape(userProfile.Name ?? userProfile.Login)}!
+
+                        Your GitHub account has been successfully connected.
+                        You can now use all bot features:
+
+                        • /profile - View your GitHub profile
+                        • /myrepos - List your repositories
+                        • <code>/subscribe owner/repo</code> - Subscribe to notifications
+
+                        Happy coding! 🚀
+                        """;
 
                     try
                     {
                         await _telegramBotClient.SendMessage(token.UserId, successMessage, 
-                            parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
+                            parseMode: Telegram.Bot.Types.Enums.ParseMode.Html, cancellationToken: cancellationToken);
                         _logger.LogInformation("User {UserId} authorized successfully", token.UserId);
                     }
                     catch (Exception ex)
