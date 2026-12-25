@@ -1,4 +1,29 @@
-﻿Write-Host "Starting Telegram Bot for GitHub..." -ForegroundColor Green
+﻿# True when the address answers over HTTP, even with an error status.
+# -UseBasicParsing: without it Windows PowerShell 5.1 asks for confirmation on every call.
+function Test-HttpEndpoint {
+    param([string]$Uri, [int]$TimeoutSec = 5)
+
+    try {
+        Invoke-WebRequest -Uri $Uri -TimeoutSec $TimeoutSec -UseBasicParsing -ErrorAction Stop | Out-Null
+        return $true
+    } catch {
+        return $null -ne $_.Exception.Response
+    }
+}
+
+# True when the local ngrok agent serves this public address.
+function Test-NgrokTunnel {
+    param([string]$PublicUrl)
+
+    try {
+        $tunnels = (Invoke-RestMethod -Uri "http://127.0.0.1:4040/api/tunnels" -TimeoutSec 3).tunnels
+        return @($tunnels | ForEach-Object { $_.public_url }) -contains $PublicUrl.TrimEnd('/')
+    } catch {
+        return $false
+    }
+}
+
+Write-Host "Starting Telegram Bot for GitHub..." -ForegroundColor Green
 Write-Host "============================================" -ForegroundColor Cyan
 
 # Check if Docker is running
@@ -68,13 +93,10 @@ if (-not $selectedPort) {
 # Check if Azure Functions are already running on the selected port
 Write-Host "Checking Azure Functions status..." -ForegroundColor Yellow
 $functionsRunning = $false
-try {
-    $response = Invoke-WebRequest -Uri "http://localhost:$selectedPort" -TimeoutSec 3 -ErrorAction SilentlyContinue
-    if ($response.StatusCode -eq 200 -or $response.StatusCode -eq 404) {
-        $functionsRunning = $true
-        Write-Host "Azure Functions are already running on port $selectedPort ✓" -ForegroundColor Green
-    }
-} catch {
+if (Test-HttpEndpoint -Uri "http://localhost:$selectedPort" -TimeoutSec 3) {
+    $functionsRunning = $true
+    Write-Host "Azure Functions are already running on port $selectedPort ✓" -ForegroundColor Green
+} else {
     Write-Host "Azure Functions are not running yet on port $selectedPort" -ForegroundColor Yellow
 }
 
@@ -120,12 +142,9 @@ if (-not $azuriteRunning) {
         Write-Host "Azurite container is running ✓" -ForegroundColor Green
 
         # Try to verify if the emulator is actually responsive by pinging the blob service
-        try {
-            # Any response (even an error like 404) means the service is listening.
-            # A connection error will throw an exception.
-            Invoke-WebRequest -Uri "http://127.0.0.1:10000" -TimeoutSec 5 -ErrorAction SilentlyContinue | Out-Null
+        if (Test-HttpEndpoint -Uri "http://127.0.0.1:10000") {
             Write-Host "Azurite is responsive ✓" -ForegroundColor Green
-        } catch {
+        } else {
             Write-Host "Azurite is running but may not be fully initialized yet" -ForegroundColor Yellow
             Write-Host "The application will continue, but storage operations might fail until the emulator is ready" -ForegroundColor Yellow
         }
@@ -214,14 +233,22 @@ if (Test-Path $settingsPath) {
 
     if (-not $webhookSecret) {
         Write-Host "WARNING: Telegram__WebhookSecret not found! The bot will not start without it." -ForegroundColor Red
-        Write-Host "Add it to local.settings.json. To generate a value: [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))" -ForegroundColor Yellow
+        Write-Host 'Add it to local.settings.json. README.md shows how to generate a value.' -ForegroundColor Yellow
     }
 } else {
     Write-Host "WARNING: local.settings.json not found!" -ForegroundColor Red
 }
 
+# A webhook on a dead address loses every message, so check the tunnel first
+$tunnelReady = $true
+if ($baseUrl -match 'ngrok' -and -not (Test-NgrokTunnel -PublicUrl $baseUrl)) {
+    $tunnelReady = $false
+    Write-Host "WARNING: ngrok does not serve $baseUrl" -ForegroundColor Red
+    Write-Host "Run 'ngrok http $selectedPort', put its address in BaseUrl and in the GitHub App callback URL, then restart this script." -ForegroundColor Yellow
+}
+
 # Setup Telegram Webhook
-if ($baseUrl -and $botToken -and $webhookSecret -and $baseUrl -ne "https://your-ngrok-url.ngrok-free.app") {
+if ($tunnelReady -and $baseUrl -and $botToken -and $webhookSecret -and $baseUrl -ne "https://your-ngrok-url.ngrok-free.app") {
     Write-Host "============================================" -ForegroundColor Cyan
     Write-Host "Setting up Telegram webhook..." -ForegroundColor Yellow
 
@@ -267,7 +294,7 @@ if ($baseUrl -and $botToken -and $webhookSecret -and $baseUrl -ne "https://your-
         Write-Host "You can set it up manually later using the webhook URL above" -ForegroundColor Yellow
     }
 } else {
-    Write-Host "Skipping Telegram webhook setup - missing configuration" -ForegroundColor Yellow
+    Write-Host "Skipping Telegram webhook setup - see the warnings above" -ForegroundColor Yellow
 }
 
 # Start Azure Functions only if not already running
@@ -292,22 +319,18 @@ if (-not $functionsRunning) {
         Start-Sleep -Seconds 2
         $elapsed += 2
 
-        try {
-            $response = Invoke-WebRequest -Uri "http://localhost:$selectedPort" -TimeoutSec 5 -ErrorAction SilentlyContinue
-            if ($response.StatusCode -eq 200 -or $response.StatusCode -eq 404) {
-                $functionsRunning = $true
-                Write-Host "Azure Functions started successfully on port $selectedPort ✓" -ForegroundColor Green
-                break
-            }
-        } catch {
-            # Check if job has failed
-            $jobState = Get-Job -Id $functionsJob.Id | Select-Object -ExpandProperty State
-            if ($jobState -eq "Failed") {
-                Write-Host "Azure Functions job failed!" -ForegroundColor Red
-                Receive-Job -Id $functionsJob.Id
-                break
-            }
-            # Continue waiting
+        if (Test-HttpEndpoint -Uri "http://localhost:$selectedPort") {
+            $functionsRunning = $true
+            Write-Host "Azure Functions started successfully on port $selectedPort ✓" -ForegroundColor Green
+            break
+        }
+
+        # Check if job has failed
+        $jobState = Get-Job -Id $functionsJob.Id | Select-Object -ExpandProperty State
+        if ($jobState -eq "Failed") {
+            Write-Host "Azure Functions job failed!" -ForegroundColor Red
+            Receive-Job -Id $functionsJob.Id
+            break
         }
 
         Write-Host "Still waiting for Azure Functions... ($elapsed/$timeout seconds)" -ForegroundColor Yellow
@@ -372,13 +395,13 @@ Write-Host "Next steps:" -ForegroundColor Yellow
 # MODIFIED LINE: Changed Cosmos DB to Azurite
 Write-Host "1. ✓ Azurite Emulator running in Docker" -ForegroundColor Green
 Write-Host "2. ✓ Azure Functions $(if ($functionsRunning) { "ready on port $selectedPort" } else { "check status" })" -ForegroundColor $(if ($functionsRunning) { "Green" } else { "Yellow" })
-if ($baseUrl -and $botToken) {
+if ($tunnelReady -and $webhookSecret -and $baseUrl -and $botToken) {
     Write-Host "3. ✓ Telegram webhook configured" -ForegroundColor Green
     Write-Host "4. Test the bot with /start command in Telegram" -ForegroundColor White
     Write-Host "5. Authorize with /auth command" -ForegroundColor White
     Write-Host "6. Subscribe to repositories with /subscribe owner/repo" -ForegroundColor White
 } else {
-    Write-Host "3. ❌ Configure BaseUrl and Telegram token in local.settings.json" -ForegroundColor Red
+    Write-Host "3. ❌ Telegram webhook is not set. Fix the warnings above" -ForegroundColor Red
     Write-Host "4. Restart this script to set up Telegram webhook" -ForegroundColor White
 }
 

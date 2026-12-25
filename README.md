@@ -8,20 +8,20 @@ This is a **Telegram bot** built with **.NET 10 Azure Functions (Isolated Worker
 ![Image 1](Screenshots/Screen4.png)
 ![Image 1](Screenshots/Screen5.png)
 
-## ✨ Features
+## Features
 
-- 🔐 GitHub OAuth authentication via `/auth` and `/logout`
-- 👤 Profile commands like `/profile`, `/myrepos`, `/myissues`, `/mypullrequests`
-- 📜 Check issues and pull requests for other users.
-- 📥 Subscribe/unsubscribe to specific repositories
-- 📬 Notification support for specific repositories:
+- GitHub OAuth authentication via `/auth` and `/logout`
+- Profile commands like `/profile`, `/myrepos`, `/myissues`, `/mypullrequests`
+- Check issues and pull requests for other users.
+- Subscribe/unsubscribe to specific repositories
+- Notification support for specific repositories:
    - Push events
    - Pull requests
    - Issues
-- 💬 Supports GitHub webhooks and Telegram webhooks
-- 💾 Azure Table Storage used for storing subscriptions
+- Supports GitHub webhooks and Telegram webhooks
+- Azure Table Storage used for storing subscriptions
 
-## ⚙️ Technologies
+## Technologies
 
 - **Backend**: .NET 10, C#
 - **Framework**: Azure Functions v4 (.NET Isolated Worker)
@@ -35,7 +35,7 @@ This is a **Telegram bot** built with **.NET 10 Azure Functions (Isolated Worker
 
 ---
 
-## 🚀 Getting Started (Local Development)
+## Getting Started (Local Development)
 
 Follow these steps to set up and run the project on your local machine.
 
@@ -94,10 +94,10 @@ Ngrok will give you a public Forwarding URL (e.g., https://<random-string>.ngrok
 }
 ```
 
-`Telegram__WebhookSecret` proves that updates come from Telegram. Generate a random value in PowerShell 7:
+`Telegram__WebhookSecret` proves that updates come from Telegram. Generate a random value in PowerShell:
 
 ```powershell
-[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })
 ```
 
 After changing it, run `bot.ps1` or call `POST /api/setup/webhook` again so that Telegram learns the new value.
@@ -110,7 +110,7 @@ Pull requests are welcome. For major changes, please open an issue first to disc
 
 ## Author
 
-Bohdan Harabadzhyu
+Bohdan Harabadzhyu (Bohdan Garabagiu)
 
 ## License
 
@@ -118,7 +118,7 @@ Bohdan Harabadzhyu
 
 ## YouTube Review
 <details>
-<summary>📺 Watch Video Review</summary>
+<summary>Watch Video Review</summary>
 
 [![YouTube](https://img.youtube.com/vi/x5k0No31Q4A/maxresdefault.jpg)](https://youtu.be/x5k0No31Q4A)
 </details>
