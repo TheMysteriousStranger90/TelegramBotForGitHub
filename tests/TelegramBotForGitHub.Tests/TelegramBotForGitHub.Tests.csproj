@@ -19,7 +19,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\TelegramBotForGitHub\TelegramBotForGitHub.csproj" />
+        <ProjectReference Include="..\..\src\TelegramBotForGitHub\TelegramBotForGitHub.csproj" />
     </ItemGroup>
 
 </Project>

@@ -66,7 +66,7 @@ ngrok http 7071
 Ngrok will give you a public Forwarding URL (e.g., https://<random-string>.ngrok-free.app). Copy this URL.
 
 ### Configure your settings:
-   Create a file named local.settings.json in the root of the project. Paste the content below and fill in your own credentials.
+   Create a file named `local.settings.json` in `src/TelegramBotForGitHub`. Paste the content below and fill in your own credentials.
 
 ```json
 {
@@ -103,7 +103,7 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 After changing it, run `bot.ps1` or call `POST /api/setup/webhook` again so that Telegram learns the new value.
 
 ### Run the Application:
-You can run the project from your IDE (Visual Studio, Rider, VS Code) or using PowerShell script: **.bot.ps1**
+You can run the project from your IDE (Visual Studio, Rider, VS Code) or using the PowerShell script `src/TelegramBotForGitHub/bot.ps1`.
 
 ## Contributing
 Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.

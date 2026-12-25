@@ -1,8 +1,8 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="TelegramBotForGitHub/TelegramBotForGitHub.csproj" />
+    <Project Path="src/TelegramBotForGitHub/TelegramBotForGitHub.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="TelegramBotForGitHub.Tests/TelegramBotForGitHub.Tests.csproj" />
+    <Project Path="tests/TelegramBotForGitHub.Tests/TelegramBotForGitHub.Tests.csproj" />
   </Folder>
 </Solution>
