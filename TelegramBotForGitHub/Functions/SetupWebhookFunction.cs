@@ -67,7 +67,7 @@ public class SetupWebhookFunction
             var result = new
             {
                 status = "error",
-                message = ex.Message
+                message = "Failed to set the Telegram webhook. See the logs for details."
             };
             
             await response.WriteStringAsync(System.Text.Json.JsonSerializer.Serialize(result));

@@ -1,0 +1,18 @@
+﻿<wpf:ResourceDictionary xml:space="preserve" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="clr-namespace:System;assembly=mscorlib" xmlns:ss="urn:shemas-jetbrains-com:settings-storage-xaml" xmlns:wpf="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+	<s:String x:Key="/Default/Environment/UnitTesting/UnitTestSessionStore/Sessions/=8647a319_002D35b7_002D4d91_002D9e4f_002D913609416c4d/@EntryIndexedValue">&lt;SessionState ContinuousTestingMode="0" Name="All tests from GitHubAuthServiceTests.cs #2" xmlns="urn:schemas-jetbrains-com:jetbrains-ut-session"&gt;&#xD;
+  &lt;ProjectFile&gt;921C2109-F321-4D40-9B1F-DEC9570301B4/f:GitHubAuthServiceTests.cs&lt;/ProjectFile&gt;&#xD;
+&lt;/SessionState&gt;</s:String>
+	<s:String x:Key="/Default/Environment/UnitTesting/UnitTestSessionStore/Sessions/=871b5e66_002D4ce7_002D4fa7_002Db44e_002D1f907b31c990/@EntryIndexedValue">&lt;SessionState ContinuousTestingMode="0" Name="All tests from GitHubWebhookFunctionTests.cs" xmlns="urn:schemas-jetbrains-com:jetbrains-ut-session"&gt;&#xD;
+  &lt;ProjectFile&gt;921C2109-F321-4D40-9B1F-DEC9570301B4/f:GitHubWebhookFunctionTests.cs&lt;/ProjectFile&gt;&#xD;
+&lt;/SessionState&gt;</s:String>
+	<s:String x:Key="/Default/Environment/UnitTesting/UnitTestSessionStore/Sessions/=91a6d1aa_002D8c03_002D4aaa_002D86bd_002D4762ce780de6/@EntryIndexedValue">&lt;SessionState ContinuousTestingMode="0" IsActive="True" Name="All tests from TelegramBotFunctionTests.cs" xmlns="urn:schemas-jetbrains-com:jetbrains-ut-session"&gt;&#xD;
+  &lt;ProjectFile&gt;921C2109-F321-4D40-9B1F-DEC9570301B4/f:TelegramBotFunctionTests.cs&lt;/ProjectFile&gt;&#xD;
+&lt;/SessionState&gt;</s:String>
+	<s:String x:Key="/Default/Environment/UnitTesting/UnitTestSessionStore/Sessions/=c303951e_002D372a_002D408d_002Dafbc_002D57e3a02f0951/@EntryIndexedValue">&lt;SessionState ContinuousTestingMode="0" Name="All tests from GitHubAuthServiceTests.cs" xmlns="urn:schemas-jetbrains-com:jetbrains-ut-session"&gt;&#xD;
+  &lt;Or&gt;&#xD;
+    &lt;ProjectFile&gt;921C2109-F321-4D40-9B1F-DEC9570301B4/f:GitHubAuthServiceTests.cs&lt;/ProjectFile&gt;&#xD;
+    &lt;ProjectFile&gt;921C2109-F321-4D40-9B1F-DEC9570301B4/f:GitHubOAuthFunctionTests.cs&lt;/ProjectFile&gt;&#xD;
+    &lt;ProjectFile&gt;921C2109-F321-4D40-9B1F-DEC9570301B4/f:GitHubWebhookFunctionTests.cs&lt;/ProjectFile&gt;&#xD;
+    &lt;ProjectFile&gt;921C2109-F321-4D40-9B1F-DEC9570301B4/f:TelegramBotFunctionTests.cs&lt;/ProjectFile&gt;&#xD;
+  &lt;/Or&gt;&#xD;
+&lt;/SessionState&gt;</s:String></wpf:ResourceDictionary>

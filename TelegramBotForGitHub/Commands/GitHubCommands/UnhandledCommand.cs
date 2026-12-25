@@ -36,15 +36,14 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
 
             var isKnownCommand = knownCommands.Contains(commandText);
             
-            _logger.LogInformation("UnhandledCommand: Checking command '{Command}', isKnown: {IsKnown}", 
-                commandText, isKnownCommand);
+            _logger.LogInformation("UnhandledCommand: isKnown: {IsKnown}", isKnownCommand);
             
             return !isKnownCommand;
         }
 
         public async Task Execute(Message message)
         {
-            _logger.LogInformation("UnhandledCommand: Executing for message '{Text}'", message.Text);
+            _logger.LogInformation("UnhandledCommand: Replying to user {UserId}", message.From?.Id);
             
             var displayString = $"❓ **Unknown command**\n\n" +
                                 $"I don't recognize the command `{message.Text?.Split(' ')[0]}`.\n\n" +

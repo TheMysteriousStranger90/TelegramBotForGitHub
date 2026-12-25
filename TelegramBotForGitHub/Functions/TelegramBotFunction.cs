@@ -45,8 +45,6 @@ namespace TelegramBotForGitHub.Functions
                     return response;
                 }
 
-                _logger.LogInformation("Webhook body: {Body}", requestBody);
-
                 var jsonSettings = new JsonSerializerSettings
                 {
                     Converters = { new UnixDateTimeConverter(), new TelegramEnumConverter() },
@@ -54,7 +52,7 @@ namespace TelegramBotForGitHub.Functions
                     MissingMemberHandling = MissingMemberHandling.Ignore,
                     Error = (sender, args) =>
                     {
-                        _logger.LogWarning("JSON deserialization error ignored: {Error}", args.ErrorContext.Error.Message);
+                        _logger.LogWarning("JSON deserialization error ignored at {JsonPath}", args.ErrorContext.Path);
                         args.ErrorContext.Handled = true;
                     }
                 };
@@ -63,7 +61,7 @@ namespace TelegramBotForGitHub.Functions
 
                 if (update == null)
                 {
-                    _logger.LogWarning("Failed to deserialize update or update is null. Body: {Body}", requestBody);
+                    _logger.LogWarning("Failed to deserialize update or update is null");
                     await response.WriteStringAsync("{ \"status\": \"ok\", \"message\": \"Null update acknowledged\" }");
                     return response;
                 }

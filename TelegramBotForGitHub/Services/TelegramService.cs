@@ -24,8 +24,8 @@ namespace TelegramBotForGitHub.Services
         {
             try
             {
-                _logger.LogInformation("TelegramService: Processing message from user {UserId}: '{Text}'", 
-                    message.From?.Id, message.Text);
+                _logger.LogInformation("TelegramService: Processing message from user {UserId}",
+                    message.From?.Id);
                 
                 if (message.Text != null)
                 {

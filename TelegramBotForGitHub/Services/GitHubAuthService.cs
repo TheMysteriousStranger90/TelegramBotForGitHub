@@ -93,24 +93,24 @@ namespace TelegramBotForGitHub.Services
         {
             try
             {
-                _logger.LogInformation("Exchanging code for token with state {State}", state);
+                _logger.LogInformation("Exchanging authorization code for a token");
 
                 var authState = await _dbService.GetAuthStateAsync(state);
                 if (authState == null)
                 {
-                    _logger.LogWarning("Auth state not found: {State}", state);
+                    _logger.LogWarning("Auth state not found");
                     return null;
                 }
 
                 if (authState.IsUsed)
                 {
-                    _logger.LogWarning("Auth state already used: {State}", state);
+                    _logger.LogWarning("Auth state already used for user {UserId}", authState.UserId);
                     return null;
                 }
 
                 if (authState.ExpiresAt < DateTime.UtcNow)
                 {
-                    _logger.LogWarning("Auth state expired: {State}", state);
+                    _logger.LogWarning("Auth state expired for user {UserId}", authState.UserId);
                     return null;
                 }
 
@@ -149,13 +149,13 @@ namespace TelegramBotForGitHub.Services
                 }
 
                 var responseContent = await response.Content.ReadAsStringAsync();
-                _logger.LogInformation("Token exchange response: {Response}", responseContent);
-                
                 var tokenResponse = JsonConvert.DeserializeObject<dynamic>(responseContent);
 
                 if (tokenResponse?.access_token == null)
                 {
-                    _logger.LogError("No access token in response: {Response}", responseContent);
+                    // GitHub answers 200 with an error code here. The rest of the body may hold credentials.
+                    string errorCode = tokenResponse?.error?.ToString() ?? "unknown";
+                    _logger.LogError("No access token in the GitHub response. Error: {ErrorCode}", errorCode);
                     return null;
                 }
 

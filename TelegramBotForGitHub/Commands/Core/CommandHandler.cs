@@ -22,11 +22,9 @@ namespace TelegramBotForGitHub.Commands.Core
                 return;
             }
 
-            var messageText = message.Text;
             var userId = message.From?.Id;
 
-            _logger.LogInformation("CommandHandler: Processing message '{MessageText}' from user {UserId}",
-                messageText, userId);
+            _logger.LogInformation("CommandHandler: Processing message from user {UserId}", userId);
 
             try
             {
@@ -52,15 +50,12 @@ namespace TelegramBotForGitHub.Commands.Core
                 }
                 else
                 {
-                    _logger.LogWarning("CommandHandler: No command found for message '{MessageText}' from user {UserId}. " +
-                                       "Please ensure commands are properly registered.",
-                        messageText, userId);
+                    _logger.LogWarning("CommandHandler: No command found for a message from user {UserId}", userId);
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "CommandHandler: Error executing command for message '{MessageText}' from user {UserId}",
-                    messageText, userId);
+                _logger.LogError(ex, "CommandHandler: Error executing a command for user {UserId}", userId);
                 throw;
             }
         }

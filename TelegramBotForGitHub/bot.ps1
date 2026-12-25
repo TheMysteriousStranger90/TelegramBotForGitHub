@@ -205,7 +205,7 @@ if (Test-Path $settingsPath) {
     }
 
     if ($botToken) {
-        Write-Host "Telegram Bot Token: ***...${botToken.Substring([Math]::Max(0, $botToken.Length-10))}" -ForegroundColor Cyan
+        Write-Host "Telegram Bot Token: configured ✓" -ForegroundColor Cyan
     } else {
         Write-Host "WARNING: Telegram Bot Token not found!" -ForegroundColor Red
     }

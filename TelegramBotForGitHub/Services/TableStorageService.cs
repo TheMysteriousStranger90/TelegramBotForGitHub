@@ -142,13 +142,13 @@ namespace TelegramBotForGitHub.Services
             }
             catch (RequestFailedException ex) when (ex.Status == 503)
             {
-                _logger.LogWarning(ex, "Table Storage service unavailable when getting auth state {State}", state);
+                _logger.LogWarning(ex, "Table Storage service unavailable when getting auth state");
                 throw new InvalidOperationException(
                     "Database service is temporarily unavailable. Please try again later.", ex);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error getting auth state {State}", state);
+                _logger.LogError(ex, "Error getting auth state");
                 throw;
             }
         }
