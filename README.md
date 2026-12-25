@@ -110,10 +110,12 @@ Ngrok will give you a public Forwarding URL (e.g., https://<random-string>.ngrok
 $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })
 ```
 
-After changing it, run `bot.ps1` or call `POST /api/setup/webhook` again so that Telegram learns the new value.
+After changing it, run `bot.ps1` again so that Telegram learns the new value.
 
 ### Run the Application:
 You can run the project from your IDE (Visual Studio, Rider, VS Code) or using the PowerShell script `src/TelegramBotForGitHub/bot.ps1`.
+
+> **Warning:** when you start the host yourself, always use `func start --enableAuth`. Without it, anyone who knows your ngrok address can read `/admin/vfs/local.settings.json`, which holds all the secrets.
 
 ### Run the tests:
 ```bash

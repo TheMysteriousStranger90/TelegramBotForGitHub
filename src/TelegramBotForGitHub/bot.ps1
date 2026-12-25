@@ -307,7 +307,9 @@ if (-not $functionsRunning) {
     $functionsJob = Start-Job -ScriptBlock {
         param($port, $workingDir)
         Set-Location $workingDir
-        func start --port $port
+        # Without --enableAuth the host serves /admin/* to everyone, and through ngrok to the whole internet.
+        # That includes /admin/vfs/local.settings.json with all the secrets.
+        func start --port $port --enableAuth
     } -ArgumentList $selectedPort, $PWD
 
     # Wait for Azure Functions to start
