@@ -50,7 +50,7 @@ public class UnsubscribeCommand : TextBasedCommand
                     chatId: message.Chat.Id,
                     text: $"❌ **No subscription found for {repository}**\n\n" +
                           $"You are not subscribed to this repository.\n" +
-                          $"Use `/repos` to see your active subscriptions.",
+                          $"Use `/subrepos` to see your active subscriptions.",
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
                     cancellationToken: CancellationToken.None);
                 return;

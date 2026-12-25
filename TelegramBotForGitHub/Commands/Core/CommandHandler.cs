@@ -1,16 +1,22 @@
 ﻿using Microsoft.Extensions.Logging;
 using Telegram.Bot.Types;
+using TelegramBotForGitHub.Services;
 
 namespace TelegramBotForGitHub.Commands.Core
 {
     public class CommandHandler
     {
         private readonly IEnumerable<ICommand> _commands;
+        private readonly BotIdentity _botIdentity;
         private readonly ILogger<CommandHandler> _logger;
 
-        public CommandHandler(IEnumerable<ICommand> commands, ILogger<CommandHandler> logger)
+        public CommandHandler(
+            IEnumerable<ICommand> commands,
+            BotIdentity botIdentity,
+            ILogger<CommandHandler> logger)
         {
             _commands = commands;
+            _botIdentity = botIdentity;
             _logger = logger;
         }
 
@@ -30,6 +36,14 @@ namespace TelegramBotForGitHub.Commands.Core
             {
                 _logger.LogInformation("CommandHandler: Available commands: {Commands}", 
                     string.Join(", ", _commands.Select(c => c.GetType().Name)));
+
+                // In a group, "/help@another_bot" is meant for the other bot.
+                if (CommandText.Parse(message.Text)?.Mention is { } mention &&
+                    !await _botIdentity.IsMentionedAsync(mention))
+                {
+                    _logger.LogInformation("CommandHandler: The command is addressed to another bot. Skipping.");
+                    return;
+                }
 
                 var matchingCommands = _commands.Where(c => c.CanExecute(message)).ToList();
                 _logger.LogInformation("CommandHandler: Found {Count} matching commands: {Commands}", 

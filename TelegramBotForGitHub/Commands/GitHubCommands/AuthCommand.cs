@@ -55,7 +55,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                 _logger.LogInformation("User {UserId} already authorized", userId);
                 await _bot.EditMessageText(
                     chatId, processing.MessageId,
-                    "✅ You’re already authenticated!\nUse /profile, /myrepos, /subscribe, /notifications.",
+                    "✅ You’re already authenticated!\nUse /profile, /myrepos, /subscribe, /mynotifications.",
                     parseMode: ParseMode.Markdown);
                 return;
             }

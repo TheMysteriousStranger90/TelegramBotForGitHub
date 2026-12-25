@@ -1,11 +1,10 @@
 ﻿using System.Net;
+using System.Text.Json;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
+using Telegram.Bot;
 using Telegram.Bot.Types;
-using TelegramBotForGitHub.Converters;
 using TelegramBotForGitHub.Services.Interfaces;
 
 namespace TelegramBotForGitHub.Functions
@@ -45,19 +44,7 @@ namespace TelegramBotForGitHub.Functions
                     return response;
                 }
 
-                var jsonSettings = new JsonSerializerSettings
-                {
-                    Converters = { new UnixDateTimeConverter(), new TelegramEnumConverter() },
-                    NullValueHandling = NullValueHandling.Ignore,
-                    MissingMemberHandling = MissingMemberHandling.Ignore,
-                    Error = (sender, args) =>
-                    {
-                        _logger.LogWarning("JSON deserialization error ignored at {JsonPath}", args.ErrorContext.Path);
-                        args.ErrorContext.Handled = true;
-                    }
-                };
-
-                var update = JsonConvert.DeserializeObject<Update>(requestBody, jsonSettings);
+                var update = JsonSerializer.Deserialize<Update>(requestBody, JsonBotAPI.Options);
 
                 if (update == null)
                 {

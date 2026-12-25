@@ -1,12 +1,20 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using System.Net;
+using Microsoft.Extensions.Logging;
 using Telegram.Bot;
 using Telegram.Bot.Types;
+using Telegram.Bot.Types.Enums;
 using TelegramBotForGitHub.Commands.Core;
 
 namespace TelegramBotForGitHub.Commands.GitHubCommands
 {
+    /// <summary>
+    /// Answers commands that nothing else matched. Must be registered last.
+    /// In a group it stays silent unless the command names this bot.
+    /// </summary>
     public class UnhandledCommand : ICommand
     {
+        private const int MaxShownLength = 64;
+
         private readonly ITelegramBotClient _telegramClient;
         private readonly ILogger<UnhandledCommand> _logger;
 
@@ -16,51 +24,36 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
             _logger = logger;
         }
 
-        public bool CanExecute(Message message)
-        {
-            // Only handle messages that start with "/" but don't match any known commands
-            if (string.IsNullOrEmpty(message.Text) || !message.Text.StartsWith("/"))
-            {
-                return false;
-            }
-
-            // Extract command name (remove bot username if present)
-            var commandText = message.Text.Split(' ')[0].Split('@')[0].ToLower();
-            
-            // List of known commands - this should match your registered commands
-            var knownCommands = new[]
-            {
-                "/start", "/help", "/auth", "/profile", "/myrepos", 
-                "/subscribe", "/unsubscribe", "/notifications", "/status", "/logout"
-            };
-
-            var isKnownCommand = knownCommands.Contains(commandText);
-            
-            _logger.LogInformation("UnhandledCommand: isKnown: {IsKnown}", isKnownCommand);
-            
-            return !isKnownCommand;
-        }
+        public bool CanExecute(Message message) =>
+            CommandText.Parse(message.Text) is { } command &&
+            (message.Chat.Type == ChatType.Private || command.Mention is not null);
 
         public async Task Execute(Message message)
         {
             _logger.LogInformation("UnhandledCommand: Replying to user {UserId}", message.From?.Id);
-            
-            var displayString = $"❓ **Unknown command**\n\n" +
-                                $"I don't recognize the command `{message.Text?.Split(' ')[0]}`.\n\n" +
-                                $"**Available commands:**\n" +
-                                $"• `/help` - Show all available commands\n" +
-                                $"• `/start` - Show welcome message\n" +
-                                $"• `/auth` - Authorize with GitHub\n" +
-                                $"• `/profile` - Show GitHub profile\n" +
-                                $"• `/myrepos` - List your repositories\n" +
-                                $"• `/subscribe` - Subscribe to repository notifications\n" +
-                                $"• `/status` - Show bot status\n\n" +
-                                $"Use `/help` for a complete list of commands.";
-            
+
+            var name = CommandText.Parse(message.Text)?.Name ?? string.Empty;
+            var shownName = name.Length > MaxShownLength ? name[..MaxShownLength] + "…" : name;
+
             await _telegramClient.SendMessage(
                 chatId: message.Chat.Id,
-                text: displayString,
-                parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
+                text: $"""
+                    ❓ <b>Unknown command</b>
+
+                    I don't recognize the command <code>/{WebUtility.HtmlEncode(shownName)}</code>.
+
+                    <b>Available commands:</b>
+                    • /help - Show all available commands
+                    • /start - Show welcome message
+                    • /status - Show connection status
+                    • /auth - Authorize with GitHub
+                    • /profile - Show GitHub profile
+                    • /myrepos - List your repositories
+                    • /subscribe - Subscribe to repository notifications
+
+                    Use /help for a complete list of commands.
+                    """,
+                parseMode: ParseMode.Html,
                 cancellationToken: CancellationToken.None);
         }
     }

@@ -3,6 +3,7 @@ using Moq;
 using Telegram.Bot;
 using Telegram.Bot.Requests.Abstractions;
 using Telegram.Bot.Types;
+using Telegram.Bot.Types.Enums;
 using TelegramBotForGitHub.Commands.Core;
 using TelegramBotForGitHub.Commands.GitHubCommands;
 using TelegramBotForGitHub.Functions;
@@ -99,7 +100,7 @@ public sealed class SensitiveDataLoggingTests
         var bot = new Mock<ITelegramBotClient>();
         bot.Setup(b => b.SendRequest(It.IsAny<IRequest<Message>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Message());
-        var handler = new CommandHandler([new UnhandledCommand(bot.Object, commandLogger)], handlerLogger);
+        var handler = new CommandHandler([new UnhandledCommand(bot.Object, commandLogger)], new BotIdentity(bot.Object), handlerLogger);
         var service = new TelegramService(bot.Object, serviceLogger, handler);
 
         // Act
@@ -119,7 +120,7 @@ public sealed class SensitiveDataLoggingTests
         var command = new Mock<ICommand>();
         command.Setup(c => c.CanExecute(It.IsAny<Message>())).Returns(true);
         command.Setup(c => c.Execute(It.IsAny<Message>())).ThrowsAsync(new InvalidOperationException("boom"));
-        var handler = new CommandHandler([command.Object], handlerLogger);
+        var handler = new CommandHandler([command.Object], new BotIdentity(Mock.Of<ITelegramBotClient>()), handlerLogger);
         var service = new TelegramService(Mock.Of<ITelegramBotClient>(), serviceLogger, handler);
 
         // Act
@@ -164,7 +165,7 @@ public sealed class SensitiveDataLoggingTests
     }
 
     private static Message CreateMessage() =>
-        new() { Text = PrivateText, Chat = new Chat { Id = 5 }, From = new User { Id = 5 } };
+        new() { Text = PrivateText, Chat = new Chat { Id = 5, Type = ChatType.Private }, From = new User { Id = 5 } };
 
     private static void AssertContainsNone(string output, params string[] secrets) =>
         Assert.All(secrets, secret => Assert.DoesNotContain(secret, output));

@@ -30,6 +30,7 @@ public class StartCommand : TextBasedCommand
             .AppendLine()
             .AppendLine("**Core Commands:**")
             .AppendLine("• /help - Show help message")
+            .AppendLine("• /status - Show connection status")
             .AppendLine("• /auth - Authorize with GitHub")
             .AppendLine("• /logout - Logout from GitHub")
             .AppendLine("• /profile - Show your GitHub profile")

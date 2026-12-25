@@ -18,6 +18,7 @@ public class HelpCommand : TextBasedCommand
 **Info:**
 /help - Show this help message
 /start - Show welcome message
+/status - Show connection status
 
 **Profile:**
 /profile - Show your GitHub profile
@@ -53,7 +54,7 @@ public class HelpCommand : TextBasedCommand
 **Tips:**
 • Use /auth first to connect your GitHub account
 • Subscribe to repositories to get real-time notifications
-• Check /notifications regularly for updates";
+• Check /mynotifications regularly for updates";
 
     private readonly ITelegramBotClient _telegramClient;
 

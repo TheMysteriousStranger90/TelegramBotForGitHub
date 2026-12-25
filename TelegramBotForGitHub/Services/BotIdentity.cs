@@ -1,0 +1,15 @@
+﻿using Telegram.Bot;
+
+namespace TelegramBotForGitHub.Services;
+
+/// <summary>Knows the bot's own username. Asks Telegram once and keeps the answer.</summary>
+public sealed class BotIdentity(ITelegramBotClient botClient)
+{
+    private string? _username;
+
+    public async Task<bool> IsMentionedAsync(string mention)
+    {
+        _username ??= (await botClient.GetMe()).Username;
+        return mention.Equals(_username, StringComparison.OrdinalIgnoreCase);
+    }
+}
