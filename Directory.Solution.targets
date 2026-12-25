@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    Restoring a solution doesn't run the Azure Functions post-restore hook (warning AZFW0108).
+    This target runs it for the function app.
+  -->
+  <Target Name="_RecursiveGenerateFunctionsExtensionProject" AfterTargets="Restore">
+    <MSBuild Projects="@(ProjectReference)" Targets="_RecursiveGenerateFunctionsExtensionProject"
+             SkipNonexistentProjects="true" SkipNonexistentTargets="true" />
+    <MSBuild Projects="@(ProjectReference)" Targets="GenerateFunctionsExtensionProject"
+             SkipNonexistentProjects="true" SkipNonexistentTargets="true" />
+  </Target>
+</Project>
