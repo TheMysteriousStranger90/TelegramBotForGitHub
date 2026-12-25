@@ -16,6 +16,8 @@ namespace TelegramBotForGitHub.Functions;
 
 public class GitHubWebhookFunction
 {
+    private const string SignaturePrefix = "sha256=";
+
     private readonly ILogger<GitHubWebhookFunction> _logger;
     private readonly IHostApplicationLifetime _lifetime;
     private readonly IDbService _dbService;
@@ -48,23 +50,25 @@ public class GitHubWebhookFunction
 
         try
         {
-            var body = await new StreamReader(req.Body).ReadToEndAsync(cancellationToken);
-            
-            var signature = req.Headers.GetValues("X-Hub-Signature-256").FirstOrDefault();
-            if (!VerifySignature(body, signature))
+            // GitHub signs the exact bytes, so check them before decoding.
+            using var buffer = new MemoryStream();
+            await req.Body.CopyToAsync(buffer, cancellationToken);
+            var payload = buffer.ToArray();
+
+            if (!HasValidSignature(payload, GetHeader(req, "X-Hub-Signature-256")))
             {
                 _logger.LogWarning("Invalid webhook signature");
                 return req.CreateResponse(HttpStatusCode.Unauthorized);
             }
 
-            var eventType = req.Headers.GetValues("X-GitHub-Event").FirstOrDefault();
+            var eventType = GetHeader(req, "X-GitHub-Event");
             if (string.IsNullOrEmpty(eventType))
             {
                 _logger.LogWarning("Missing X-GitHub-Event header");
                 return req.CreateResponse(HttpStatusCode.BadRequest);
             }
 
-            await ProcessGitHubEvent(eventType, body, cancellationToken);
+            await ProcessGitHubEvent(eventType, Encoding.UTF8.GetString(payload), cancellationToken);
 
             var response = req.CreateResponse(HttpStatusCode.OK);
             response.Headers.Add("Content-Type", "application/json");
@@ -79,23 +83,22 @@ public class GitHubWebhookFunction
         }
     }
 
-    private bool VerifySignature(string body, string? signature)
+    private static string? GetHeader(HttpRequestData req, string name) =>
+        req.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
+
+    private bool HasValidSignature(byte[] payload, string? signature)
     {
-        if (string.IsNullOrEmpty(signature))
+        if (signature is null || !signature.StartsWith(SignaturePrefix, StringComparison.Ordinal))
+        {
             return false;
+        }
 
-        var expectedSignature = "sha256=" + ComputeHmacSha256(body, _gitHub.WebhookSecret);
-        return signature.Equals(expectedSignature, StringComparison.OrdinalIgnoreCase);
-    }
+        var expected = Convert.ToHexStringLower(
+            HMACSHA256.HashData(Encoding.UTF8.GetBytes(_gitHub.WebhookSecret), payload));
 
-    private string ComputeHmacSha256(string message, string secret)
-    {
-        var keyBytes = Encoding.UTF8.GetBytes(secret);
-        var messageBytes = Encoding.UTF8.GetBytes(message);
-        
-        using var hmac = new HMACSHA256(keyBytes);
-        var hashBytes = hmac.ComputeHash(messageBytes);
-        return Convert.ToHexString(hashBytes).ToLower();
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(signature[SignaturePrefix.Length..]),
+            Encoding.ASCII.GetBytes(expected));
     }
 
     private async Task ProcessGitHubEvent(string eventType, string body, CancellationToken cancellationToken)

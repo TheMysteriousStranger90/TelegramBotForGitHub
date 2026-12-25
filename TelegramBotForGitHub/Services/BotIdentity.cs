@@ -7,9 +7,9 @@ public sealed class BotIdentity(ITelegramBotClient botClient)
 {
     private string? _username;
 
-    public async Task<bool> IsMentionedAsync(string mention, CancellationToken cancellationToken)
-    {
+    public async Task<string?> GetUsernameAsync(CancellationToken cancellationToken) =>
         _username ??= (await botClient.GetMe(cancellationToken)).Username;
-        return mention.Equals(_username, StringComparison.OrdinalIgnoreCase);
-    }
+
+    public async Task<bool> IsMentionedAsync(string mention, CancellationToken cancellationToken) =>
+        mention.Equals(await GetUsernameAsync(cancellationToken), StringComparison.OrdinalIgnoreCase);
 }

@@ -3,6 +3,7 @@ using Telegram.Bot;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using TelegramBotForGitHub.Commands.Core;
+using TelegramBotForGitHub.Services;
 using TelegramBotForGitHub.Services.Interfaces;
 
 namespace TelegramBotForGitHub.Commands.GitHubCommands
@@ -13,15 +14,18 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
 
         private readonly ITelegramBotClient _bot;
         private readonly IGitHubAuthService _auth;
+        private readonly BotIdentity _botIdentity;
         private readonly ILogger<AuthCommand> _logger;
 
         public AuthCommand(
             ITelegramBotClient botClient,
             IGitHubAuthService gitHubAuthService,
+            BotIdentity botIdentity,
             ILogger<AuthCommand> logger)
         {
             _bot    = botClient;
             _auth   = gitHubAuthService;
+            _botIdentity = botIdentity;
             _logger = logger;
         }
 
@@ -32,6 +36,17 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
             if (userId == 0)
             {
                 await _bot.SendMessage(chatId, "❌ Cannot identify you.", cancellationToken: cancellationToken);
+                return;
+            }
+
+            // Whoever opens the link connects their GitHub account to this user, so a group must never see it.
+            if (message.Chat.Type != ChatType.Private)
+            {
+                var username = await _botIdentity.GetUsernameAsync(cancellationToken);
+                await _bot.SendMessage(
+                    chatId,
+                    $"🔐 For your security, /auth works only in a private chat. Open https://t.me/{username} and send /auth there.",
+                    cancellationToken: cancellationToken);
                 return;
             }
 

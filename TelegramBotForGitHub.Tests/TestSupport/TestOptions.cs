@@ -15,4 +15,11 @@ internal static class TestOptions
             ClientSecret = "test-client-secret",
             WebhookSecret = "test-webhook-secret"
         });
+
+    public static IOptions<TelegramConfiguration> Telegram { get; } =
+        Options.Create(new TelegramConfiguration
+        {
+            Token = "1:test-token",
+            WebhookSecret = "test-telegram-secret-0123456789abcdef"
+        });
 }

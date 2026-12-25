@@ -77,11 +77,13 @@ public sealed class SensitiveDataLoggingTests
     {
         // Arrange
         var logger = new RecordingLogger<TelegramBotFunction>();
-        var function = new TelegramBotFunction(Mock.Of<ITelegramService>(), logger, Mock.Of<IHostApplicationLifetime>());
+        var function = new TelegramBotFunction(Mock.Of<ITelegramService>(), logger, Mock.Of<IHostApplicationLifetime>(), TestOptions.Telegram);
         var request = new FakeHttpRequestData(
             "POST",
             "https://bot.example/api/webhook/telegram",
             $$$"""{"update_id":7,"message":{"message_id":1,"date":1766650000,"chat":{"id":5,"type":"private"},"text":"{{{PrivateText}}}"}}""");
+
+        request.Headers.Add("X-Telegram-Bot-Api-Secret-Token", TestOptions.Telegram.Value.WebhookSecret);
 
         // Act
         var response = await function.Run(request);
@@ -140,7 +142,7 @@ public sealed class SensitiveDataLoggingTests
         var bot = new Mock<ITelegramBotClient>();
         bot.Setup(b => b.SendRequest(It.IsAny<IRequest<bool>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("internal details"));
-        var function = new SetupWebhookFunction(logger, bot.Object, TestOptions.Bot);
+        var function = new SetupWebhookFunction(logger, bot.Object, TestOptions.Bot, TestOptions.Telegram);
 
         // Act
         var response = await function.Run(new FakeHttpRequestData("POST", "https://bot.example/api/setup/webhook"), TestContext.Current.CancellationToken);

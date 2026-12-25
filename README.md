@@ -75,6 +75,7 @@ Ngrok will give you a public Forwarding URL (e.g., https://<random-string>.ngrok
     "AzureWebJobsStorage": "UseDevelopmentStorage=true",
     "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
     "Telegram__Token": "<your-telegram-bot-token>",
+    "Telegram__WebhookSecret": "<random string, 32-256 characters: A-Z, a-z, 0-9, _ and ->",
     "GitHub__Token": "<your-github-token>",
     "GitHub__WebhookSecret": "<your-webhook-secret>",
     "GitHub__ClientId": "<your-github-client-id>",
@@ -92,6 +93,14 @@ Ngrok will give you a public Forwarding URL (e.g., https://<random-string>.ngrok
   }
 }
 ```
+
+`Telegram__WebhookSecret` proves that updates come from Telegram. Generate a random value in PowerShell 7:
+
+```powershell
+[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+After changing it, run `bot.ps1` or call `POST /api/setup/webhook` again so that Telegram learns the new value.
 
 ### Run the Application:
 You can run the project from your IDE (Visual Studio, Rider, VS Code) or using PowerShell script: **.bot.ps1**

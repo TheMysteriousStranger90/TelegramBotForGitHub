@@ -13,6 +13,7 @@ namespace TelegramBotForGitHub.Tests;
 public sealed class TelegramBotFunctionTests
 {
     private const string Url = "https://bot.example/api/webhook/telegram";
+    private const string ValidSecret = "test-telegram-secret-0123456789abcdef";
 
     private readonly Mock<ITelegramService> _telegramService = new();
     private readonly Mock<IHostApplicationLifetime> _lifetime = new();
@@ -98,9 +99,32 @@ public sealed class TelegramBotFunctionTests
         _telegramService.Verify(s => s.HandleUpdateAsync(It.IsAny<Message>(), stopping.Token));
     }
 
-    private async Task<FakeHttpResponseData> RunAsync(string body)
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("wrong")]
+    [InlineData("TEST-TELEGRAM-SECRET-0123456789ABCDEF")]
+    public async Task Run_WithoutValidSecret_RejectsTheUpdate(string? secret)
     {
-        var function = new TelegramBotFunction(_telegramService.Object, NullLogger<TelegramBotFunction>.Instance, _lifetime.Object);
-        return (FakeHttpResponseData)await function.Run(new FakeHttpRequestData("POST", Url, body));
+        // Act
+        var response = await RunAsync(
+            """{"update_id":1,"message":{"message_id":1,"date":1766650000,"chat":{"id":1,"type":"private"},"text":"/start"}}""",
+            secret);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(_handled);
+    }
+
+    private async Task<FakeHttpResponseData> RunAsync(string body, string? secret = ValidSecret)
+    {
+        var request = new FakeHttpRequestData("POST", Url, body);
+        if (secret is not null)
+        {
+            request.Headers.Add("X-Telegram-Bot-Api-Secret-Token", secret);
+        }
+
+        var function = new TelegramBotFunction(_telegramService.Object, NullLogger<TelegramBotFunction>.Instance, _lifetime.Object, TestOptions.Telegram);
+        return (FakeHttpResponseData)await function.Run(request);
     }
 }

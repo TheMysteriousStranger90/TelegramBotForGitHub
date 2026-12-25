@@ -13,15 +13,18 @@ public class SetupWebhookFunction
     private readonly ILogger<SetupWebhookFunction> _logger;
     private readonly ITelegramBotClient _telegramBotClient;
     private readonly BotConfiguration _bot;
+    private readonly TelegramConfiguration _telegram;
 
     public SetupWebhookFunction(
         ILogger<SetupWebhookFunction> logger,
         ITelegramBotClient telegramBotClient,
-        IOptions<BotConfiguration> botOptions)
+        IOptions<BotConfiguration> botOptions,
+        IOptions<TelegramConfiguration> telegramOptions)
     {
         _logger = logger;
         _telegramBotClient = telegramBotClient;
         _bot = botOptions.Value;
+        _telegram = telegramOptions.Value;
     }
 
     [Function("SetupWebhook")]
@@ -35,7 +38,10 @@ public class SetupWebhookFunction
         {
             var webhookUrl = $"{_bot.BaseUrl}/api/webhook/telegram";
             
-            await _telegramBotClient.SetWebhook(webhookUrl, cancellationToken: cancellationToken);
+            await _telegramBotClient.SetWebhook(
+                webhookUrl,
+                secretToken: _telegram.WebhookSecret,
+                cancellationToken: cancellationToken);
             
             _logger.LogInformation("Telegram webhook set to {WebhookUrl}", webhookUrl);
 

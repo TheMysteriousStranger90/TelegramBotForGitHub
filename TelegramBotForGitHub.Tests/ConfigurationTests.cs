@@ -22,6 +22,7 @@ public sealed class ConfigurationTests
 
     [Theory]
     [InlineData("Telegram:Token", nameof(TelegramConfiguration.Token))]
+    [InlineData("Telegram:WebhookSecret", nameof(TelegramConfiguration.WebhookSecret))]
     [InlineData("GitHub:ClientId", nameof(GitHubConfiguration.ClientId))]
     [InlineData("GitHub:ClientSecret", nameof(GitHubConfiguration.ClientSecret))]
     [InlineData("GitHub:WebhookSecret", nameof(GitHubConfiguration.WebhookSecret))]
@@ -40,6 +41,25 @@ public sealed class ConfigurationTests
 
         // Assert
         Assert.Contains(property, exception.Message);
+    }
+
+    [Theory]
+    [InlineData("too-short")]
+    [InlineData("0123456789abcdef 0123456789abcdef")]
+    public void Validate_WithSecretTelegramWouldReject_Fails(string secret)
+    {
+        // Arrange
+        var settings = ValidSettings();
+        settings["Telegram:WebhookSecret"] = secret;
+        using var provider = CreateProvider(settings);
+
+        // Act
+        var exception = Assert.Throws<OptionsValidationException>(
+            () => provider.GetRequiredService<IStartupValidator>().Validate());
+
+        // Assert
+        Assert.Contains("WebhookSecret must be", exception.Message);
+        Assert.DoesNotContain(secret, exception.Message);
     }
 
     [Fact]
@@ -66,6 +86,7 @@ public sealed class ConfigurationTests
     private static Dictionary<string, string?> ValidSettings() => new()
     {
         ["Telegram:Token"] = "1:token",
+        ["Telegram:WebhookSecret"] = "0123456789abcdef0123456789abcdef",
         ["GitHub:ClientId"] = "client-id",
         ["GitHub:ClientSecret"] = "client-secret",
         ["GitHub:WebhookSecret"] = "webhook-secret",

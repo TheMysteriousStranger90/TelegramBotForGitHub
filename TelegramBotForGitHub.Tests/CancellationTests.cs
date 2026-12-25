@@ -107,6 +107,7 @@ public sealed class CancellationTests
             .AddSingleton(_auth.Object)
             .AddSingleton(_db.Object)
             .AddSingleton(TestOptions.Bot)
+            .AddSingleton<BotIdentity>()
             .AddSingleton(typeof(ILogger<>), typeof(NullLogger<>))
             .AddSingleton(CreateHttpClient())
             .BuildServiceProvider();

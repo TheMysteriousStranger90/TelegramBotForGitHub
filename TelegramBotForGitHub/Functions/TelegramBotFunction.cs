@@ -1,29 +1,38 @@
 ﻿using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Telegram.Bot;
 using Telegram.Bot.Types;
+using TelegramBotForGitHub.Models.Configuration;
 using TelegramBotForGitHub.Services.Interfaces;
 
 namespace TelegramBotForGitHub.Functions
 {
     public class TelegramBotFunction
     {
+        private const string SecretTokenHeader = "X-Telegram-Bot-Api-Secret-Token";
+
         private readonly ITelegramService _telegramService;
         private readonly ILogger<TelegramBotFunction> _logger;
         private readonly IHostApplicationLifetime _lifetime;
+        private readonly TelegramConfiguration _telegram;
 
         public TelegramBotFunction(
             ITelegramService telegramService,
             ILogger<TelegramBotFunction> logger,
-            IHostApplicationLifetime lifetime)
+            IHostApplicationLifetime lifetime,
+            IOptions<TelegramConfiguration> telegramOptions)
         {
             _telegramService = telegramService;
             _logger = logger;
             _lifetime = lifetime;
+            _telegram = telegramOptions.Value;
         }
 
         [Function("TelegramBot")]
@@ -41,6 +50,12 @@ namespace TelegramBotForGitHub.Functions
             {
                 await response.WriteStringAsync("{ \"status\": \"ok\" }", cancellationToken);
                 return response;
+            }
+
+            if (!HasValidSecretToken(req))
+            {
+                _logger.LogWarning("Rejected a Telegram update without a valid secret token");
+                return req.CreateResponse(HttpStatusCode.Unauthorized);
             }
 
             try
@@ -89,5 +104,11 @@ namespace TelegramBotForGitHub.Functions
                 return response;
             }
         }
+
+        private bool HasValidSecretToken(HttpRequestData req) =>
+            req.Headers.TryGetValues(SecretTokenHeader, out var values) &&
+            CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(values.First()),
+                Encoding.UTF8.GetBytes(_telegram.WebhookSecret));
     }
 }

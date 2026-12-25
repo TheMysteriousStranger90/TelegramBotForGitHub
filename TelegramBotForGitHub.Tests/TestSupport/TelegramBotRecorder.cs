@@ -19,9 +19,14 @@ internal sealed class TelegramBotRecorder
             .Callback((IRequest<Message> request, CancellationToken cancellationToken) =>
             {
                 Tokens.Add(cancellationToken);
-                if (request is SendMessageRequest message)
+                switch (request)
                 {
-                    Sent.Add(message);
+                    case SendMessageRequest message:
+                        Sent.Add(message);
+                        break;
+                    case EditMessageTextRequest message:
+                        Edited.Add(message);
+                        break;
                 }
             })
             .ReturnsAsync(new Message());
@@ -33,6 +38,8 @@ internal sealed class TelegramBotRecorder
     public ITelegramBotClient Client => _client.Object;
 
     public List<SendMessageRequest> Sent { get; } = [];
+
+    public List<EditMessageTextRequest> Edited { get; } = [];
 
     public List<CancellationToken> Tokens { get; } = [];
 

@@ -190,11 +190,13 @@ if (Test-Path $settingsPath) {
 Write-Host "Checking configuration..." -ForegroundColor Yellow
 $baseUrl = $null
 $botToken = $null
+$webhookSecret = $null
 
 if (Test-Path $settingsPath) {
     $settings = Get-Content $settingsPath | ConvertFrom-Json
     $baseUrl = $settings.Values.BaseUrl
     $botToken = $settings.Values."Telegram__Token"
+    $webhookSecret = $settings.Values."Telegram__WebhookSecret"
 
     if ($baseUrl -and $baseUrl -ne "https://your-ngrok-url.ngrok-free.app") {
         Write-Host "Configuration looks good ✓" -ForegroundColor Green
@@ -209,12 +211,17 @@ if (Test-Path $settingsPath) {
     } else {
         Write-Host "WARNING: Telegram Bot Token not found!" -ForegroundColor Red
     }
+
+    if (-not $webhookSecret) {
+        Write-Host "WARNING: Telegram__WebhookSecret not found! The bot will not start without it." -ForegroundColor Red
+        Write-Host "Add it to local.settings.json. To generate a value: [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))" -ForegroundColor Yellow
+    }
 } else {
     Write-Host "WARNING: local.settings.json not found!" -ForegroundColor Red
 }
 
 # Setup Telegram Webhook
-if ($baseUrl -and $botToken -and $baseUrl -ne "https://your-ngrok-url.ngrok-free.app") {
+if ($baseUrl -and $botToken -and $webhookSecret -and $baseUrl -ne "https://your-ngrok-url.ngrok-free.app") {
     Write-Host "============================================" -ForegroundColor Cyan
     Write-Host "Setting up Telegram webhook..." -ForegroundColor Yellow
 
@@ -225,6 +232,7 @@ if ($baseUrl -and $botToken -and $baseUrl -ne "https://your-ngrok-url.ngrok-free
         # Set the webhook
         $setWebhookResponse = Invoke-RestMethod -Uri "https://api.telegram.org/bot$botToken/setWebhook" -Method POST -Body @{
             url = $webhookUrl
+            secret_token = $webhookSecret
         } -ContentType "application/x-www-form-urlencoded"
 
         if ($setWebhookResponse.ok) {
