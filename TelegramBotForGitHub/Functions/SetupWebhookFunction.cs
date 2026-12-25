@@ -1,6 +1,7 @@
 ﻿using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+using TelegramBotForGitHub.Models.Configuration;
 using Microsoft.Extensions.Logging;
 using System.Net;
 using Telegram.Bot;
@@ -11,16 +12,16 @@ public class SetupWebhookFunction
 {
     private readonly ILogger<SetupWebhookFunction> _logger;
     private readonly ITelegramBotClient _telegramBotClient;
-    private readonly IConfiguration _configuration;
+    private readonly BotConfiguration _bot;
 
     public SetupWebhookFunction(
         ILogger<SetupWebhookFunction> logger,
         ITelegramBotClient telegramBotClient,
-        IConfiguration configuration)
+        IOptions<BotConfiguration> botOptions)
     {
         _logger = logger;
         _telegramBotClient = telegramBotClient;
-        _configuration = configuration;
+        _bot = botOptions.Value;
     }
 
     [Function("SetupWebhook")]
@@ -31,14 +32,7 @@ public class SetupWebhookFunction
 
         try
         {
-            var baseUrl = _configuration["BaseUrl"];
-            if (string.IsNullOrEmpty(baseUrl))
-            {
-                _logger.LogError("BaseUrl not configured");
-                return req.CreateResponse(HttpStatusCode.BadRequest);
-            }
-
-            var webhookUrl = $"{baseUrl}/api/webhook/telegram";
+            var webhookUrl = $"{_bot.BaseUrl}/api/webhook/telegram";
             
             await _telegramBotClient.SetWebhook(webhookUrl);
             

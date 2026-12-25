@@ -1,11 +1,17 @@
-﻿namespace TelegramBotForGitHub.Models.Configuration;
+﻿using System.ComponentModel.DataAnnotations;
 
-public class GitHubConfiguration
+namespace TelegramBotForGitHub.Models.Configuration;
+
+public sealed class GitHubConfiguration
 {
-    public string Token { get; set; } = string.Empty;
-    public string WebhookSecret { get; set; } = string.Empty;
+    public const string SectionName = "GitHub";
+
+    [Required]
     public string ClientId { get; set; } = string.Empty;
+
+    [Required]
     public string ClientSecret { get; set; } = string.Empty;
-    public string AppId { get; set; } = string.Empty;
-    public string PrivateKey { get; set; } = string.Empty;
+
+    [Required]
+    public string WebhookSecret { get; set; } = string.Empty;
 }

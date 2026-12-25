@@ -1,6 +1,6 @@
 # Telegram Bot for GitHub
 
-This is a **Telegram bot** built with **.NET 8 Azure Functions (Isolated Worker model)** that integrates with **GitHub** to provide real-time notifications, OAuth-based login, and repository interaction. It is designed for local development with **ngrok** and **Azurite** (via Docker).
+This is a **Telegram bot** built with **.NET 10 Azure Functions (Isolated Worker model)** that integrates with **GitHub** to provide real-time notifications, OAuth-based login, and repository interaction. It is designed for local development with **ngrok** and **Azurite** (via Docker).
 
 ![Image 1](Screenshots/Screen1.png)
 ![Image 1](Screenshots/Screen2.png)
@@ -23,7 +23,7 @@ This is a **Telegram bot** built with **.NET 8 Azure Functions (Isolated Worker 
 
 ## ⚙️ Technologies
 
-- **Backend**: .NET 8, C#
+- **Backend**: .NET 10, C#
 - **Framework**: Azure Functions v4 (.NET Isolated Worker)
 - **Database**: Azure Table Storage
 - **API Clients**:
@@ -41,7 +41,8 @@ Follow these steps to set up and run the project on your local machine.
 
 ### Prerequisites
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [Azure Functions Core Tools v4](https://learn.microsoft.com/azure/azure-functions/functions-run-local)
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Ngrok Account & CLI](https://ngrok.com/download)
 - A **Telegram Bot**. Create one by talking to [@BotFather](https://t.me/BotFather) and get your API token.

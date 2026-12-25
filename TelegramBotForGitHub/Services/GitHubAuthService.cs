@@ -1,5 +1,6 @@
 ﻿using System.Text;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+using TelegramBotForGitHub.Models.Configuration;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
 using TelegramBotForGitHub.Models;
@@ -10,18 +11,24 @@ namespace TelegramBotForGitHub.Services
     public class GitHubAuthService : IGitHubAuthService
     {
         private readonly IDbService _dbService;
-        private readonly IConfiguration _configuration;
+        private readonly GitHubConfiguration _gitHub;
+        private readonly BotConfiguration _bot;
+        private readonly TimeProvider _timeProvider;
         private readonly HttpClient _httpClient;
         private readonly ILogger<GitHubAuthService> _logger;
 
         public GitHubAuthService(
             IDbService cosmosDbService,
-            IConfiguration configuration,
+            IOptions<GitHubConfiguration> gitHubOptions,
+            IOptions<BotConfiguration> botOptions,
+            TimeProvider timeProvider,
             HttpClient httpClient,
             ILogger<GitHubAuthService> logger)
         {
             _dbService = cosmosDbService;
-            _configuration = configuration;
+            _gitHub = gitHubOptions.Value;
+            _bot = botOptions.Value;
+            _timeProvider = timeProvider;
             _httpClient = httpClient;
             _logger = logger;
             _httpClient.Timeout = TimeSpan.FromSeconds(30);
@@ -51,23 +58,19 @@ namespace TelegramBotForGitHub.Services
 
         public async Task<string> GetAuthorizationUrl(long userId)
         {
-            var clientId = _configuration["GitHub:ClientId"];
-            var baseUrl = _configuration["BaseUrl"];
-            if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(baseUrl))
-                throw new InvalidOperationException("OAuth configuration missing");
-
             var state = Guid.NewGuid().ToString();
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
             var authState = new GitHubAuthState
             {
                 Id = Guid.NewGuid().ToString(),
                 UserId = userId,
                 State = state,
-                CreatedAt = DateTime.UtcNow,
-                ExpiresAt = DateTime.UtcNow.AddMinutes(10)
+                CreatedAt = now,
+                ExpiresAt = now.AddMinutes(10)
             };
             await _dbService.CreateAuthStateAsync(authState);
 
-            var redirectUri = $"{baseUrl}/api/auth/github/callback";
+            var redirectUri = $"{_bot.BaseUrl}/api/auth/github/callback";
             
             var scopes = new[]
             {
@@ -80,7 +83,7 @@ namespace TelegramBotForGitHub.Services
             var scope = string.Join(" ", scopes);
             
             var authUrl = $"https://github.com/login/oauth/authorize" +
-                         $"?client_id={clientId}" +
+                         $"?client_id={_gitHub.ClientId}" +
                          $"&redirect_uri={Uri.EscapeDataString(redirectUri)}" +
                          $"&scope={Uri.EscapeDataString(scope)}" +
                          $"&state={state}";
@@ -108,7 +111,7 @@ namespace TelegramBotForGitHub.Services
                     return null;
                 }
 
-                if (authState.ExpiresAt < DateTime.UtcNow)
+                if (authState.ExpiresAt < _timeProvider.GetUtcNow().UtcDateTime)
                 {
                     _logger.LogWarning("Auth state expired for user {UserId}", authState.UserId);
                     return null;
@@ -117,19 +120,10 @@ namespace TelegramBotForGitHub.Services
                 authState.IsUsed = true;
                 await _dbService.UpdateAuthStateAsync(authState);
 
-                var clientId = _configuration["GitHub:ClientId"];
-                var clientSecret = _configuration["GitHub:ClientSecret"];
-
-                if (string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(clientSecret))
-                {
-                    _logger.LogError("GitHub OAuth credentials not configured");
-                    return null;
-                }
-
                 var tokenRequest = new
                 {
-                    client_id = clientId,
-                    client_secret = clientSecret,
+                    client_id = _gitHub.ClientId,
+                    client_secret = _gitHub.ClientSecret,
                     code = code
                 };
 
@@ -166,7 +160,7 @@ namespace TelegramBotForGitHub.Services
                     AccessToken = tokenResponse.access_token,
                     TokenType = tokenResponse.token_type ?? "bearer",
                     Scope = tokenResponse.scope ?? string.Empty,
-                    CreatedAt = DateTime.UtcNow
+                    CreatedAt = _timeProvider.GetUtcNow().UtcDateTime
                 };
 
                 _logger.LogInformation("Token created for user {UserId} with scopes: {Scopes}", 

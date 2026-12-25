@@ -1,5 +1,4 @@
 using System.Net;
-using Microsoft.Extensions.Configuration;
 using Moq;
 using Telegram.Bot;
 using Telegram.Bot.Requests.Abstractions;
@@ -139,8 +138,7 @@ public sealed class SensitiveDataLoggingTests
         var bot = new Mock<ITelegramBotClient>();
         bot.Setup(b => b.SendRequest(It.IsAny<IRequest<bool>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("internal details"));
-        var configuration = CreateConfiguration();
-        var function = new SetupWebhookFunction(logger, bot.Object, configuration);
+        var function = new SetupWebhookFunction(logger, bot.Object, TestOptions.Bot);
 
         // Act
         var response = await function.Run(new FakeHttpRequestData("POST", "https://bot.example/api/setup/webhook"));
@@ -162,18 +160,8 @@ public sealed class SensitiveDataLoggingTests
                 Content = new StringContent(request.RequestUri!.Host == "github.com" ? tokenResponse : "{}")
             }));
 
-        return new GitHubAuthService(db.Object, CreateConfiguration(), httpClient, logger);
+        return new GitHubAuthService(db.Object, TestOptions.GitHub, TestOptions.Bot, TimeProvider.System, httpClient, logger);
     }
-
-    private static IConfiguration CreateConfiguration() =>
-        new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["GitHub:ClientId"] = "client-id",
-                ["GitHub:ClientSecret"] = "client-secret",
-                ["BaseUrl"] = "https://bot.example"
-            })
-            .Build();
 
     private static Message CreateMessage() =>
         new() { Text = PrivateText, Chat = new Chat { Id = 5 }, From = new User { Id = 5 } };

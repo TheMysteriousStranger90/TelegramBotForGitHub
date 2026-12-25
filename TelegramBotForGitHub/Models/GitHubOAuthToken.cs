@@ -28,6 +28,5 @@ public class GitHubOAuthToken
     public GitHubOAuthToken()
     {
         Id = Guid.NewGuid().ToString();
-        CreatedAt = DateTime.UtcNow;
     }
 }

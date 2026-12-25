@@ -25,6 +25,5 @@ public class GitHubAuthState
     public GitHubAuthState()
     {
         Id = Guid.NewGuid().ToString();
-        CreatedAt = DateTime.UtcNow;
     }
 }

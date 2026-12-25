@@ -31,7 +31,5 @@ public class ChatSubscription
     public ChatSubscription()
     {
         Id = Guid.NewGuid().ToString();
-        CreatedAt = DateTime.UtcNow;
-        UpdatedAt = DateTime.UtcNow;
     }
 }

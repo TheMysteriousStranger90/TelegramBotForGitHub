@@ -3,7 +3,8 @@ using Telegram.Bot.Types;
 using TelegramBotForGitHub.Commands.Core;
 using TelegramBotForGitHub.Models;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+using TelegramBotForGitHub.Models.Configuration;
 using TelegramBotForGitHub.Services.Interfaces;
 
 namespace TelegramBotForGitHub.Commands.GitHubCommands;
@@ -15,20 +16,20 @@ public class SubscribeCommand : TextBasedCommand
     private readonly ITelegramBotClient _telegramClient;
     private readonly IDbService _dbService;
     private readonly IGitHubAuthService _authService;
-    private readonly IConfiguration _configuration;
+    private readonly BotConfiguration _bot;
     private readonly ILogger<SubscribeCommand> _logger;
 
     public SubscribeCommand(
         ITelegramBotClient telegramClient,
         IDbService cosmosDbService,
         IGitHubAuthService authService,
-        IConfiguration configuration,
+        IOptions<BotConfiguration> botOptions,
         ILogger<SubscribeCommand> logger)
     {
         _telegramClient = telegramClient;
         _dbService = cosmosDbService;
         _authService = authService;
-        _configuration = configuration;
+        _bot = botOptions.Value;
         _logger = logger;
     }
 
@@ -139,7 +140,7 @@ public class SubscribeCommand : TextBasedCommand
 
                 await _dbService.CreateSubscriptionAsync(subscription);
 
-                var webhookUrl = GetWebhookUrl();
+                var webhookUrl = $"{_bot.BaseUrl}/api/webhook/github";
                 var responseMessage = $"✅ **Subscribed to {repository}**\n\n" +
                                       $"**Events:** {string.Join(", ", events)}\n\n" +
                                       $"You'll receive notifications for these events.\n\n";
@@ -167,18 +168,5 @@ public class SubscribeCommand : TextBasedCommand
                       $"Please try again later.",
                 cancellationToken: CancellationToken.None);
         }
-    }
-
-    private string GetWebhookUrl()
-    {
-        var baseUrl = _configuration["BaseUrl"];
-        if (string.IsNullOrEmpty(baseUrl))
-        {
-            _logger.LogWarning("BaseUrl not configured in settings");
-            return string.Empty;
-        }
-
-        baseUrl = baseUrl.TrimEnd('/');
-        return $"{baseUrl}/api/webhook/github";
     }
 }

@@ -1,6 +1,7 @@
 ﻿using Azure;
 using Azure.Data.Tables;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+using TelegramBotForGitHub.Models.Configuration;
 using Microsoft.Extensions.Logging;
 using TelegramBotForGitHub.Models;
 using TelegramBotForGitHub.Services.Interfaces;
@@ -11,17 +12,19 @@ namespace TelegramBotForGitHub.Services
     {
         private readonly TableServiceClient _tableServiceClient;
         private readonly TableClient _tableClient;
+        private readonly TimeProvider _timeProvider;
         private readonly ILogger<TableStorageService> _logger;
 
-        public TableStorageService(IConfiguration configuration, ILogger<TableStorageService> logger)
+        public TableStorageService(
+            IOptions<TableStorageConfiguration> options,
+            TimeProvider timeProvider,
+            ILogger<TableStorageService> logger)
         {
+            _timeProvider = timeProvider;
             _logger = logger;
 
-            var connectionString = configuration["TableStorage:ConnectionString"];
-            _tableServiceClient = new TableServiceClient(connectionString);
-
-            var tableName = configuration["TableStorage:TableName"] ?? "TelegramBotData";
-            _tableClient = _tableServiceClient.GetTableClient(tableName);
+            _tableServiceClient = new TableServiceClient(options.Value.ConnectionString);
+            _tableClient = _tableServiceClient.GetTableClient(options.Value.TableName);
 
             _tableClient.CreateIfNotExists();
         }
@@ -216,8 +219,8 @@ namespace TelegramBotForGitHub.Services
             try
             {
                 subscription.Id = Guid.NewGuid().ToString();
-                subscription.CreatedAt = DateTime.UtcNow;
-                subscription.UpdatedAt = DateTime.UtcNow;
+                subscription.CreatedAt = _timeProvider.GetUtcNow().UtcDateTime;
+                subscription.UpdatedAt = _timeProvider.GetUtcNow().UtcDateTime;
                 subscription.IsActive = true;
                 subscription.UserId = subscription.ChatId;
 
@@ -245,7 +248,7 @@ namespace TelegramBotForGitHub.Services
         {
             try
             {
-                subscription.UpdatedAt = DateTime.UtcNow;
+                subscription.UpdatedAt = _timeProvider.GetUtcNow().UtcDateTime;
                 var entity = ChatSubscriptionEntity.FromChatSubscription(subscription);
                 await _tableClient.UpsertEntityAsync(entity);
                 _logger.LogInformation("Subscription updated for chat {ChatId} and repository {RepositoryUrl}",
@@ -336,7 +339,7 @@ namespace TelegramBotForGitHub.Services
             try
             {
                 entity.RowKey = Guid.NewGuid().ToString();
-                entity.CreatedAt = DateTime.UtcNow;
+                entity.CreatedAt = _timeProvider.GetUtcNow().UtcDateTime;
 
                 await _tableClient.AddEntityAsync(entity);
                 _logger.LogInformation("Notification log entity created for chat {ChatId}", entity.ChatId);

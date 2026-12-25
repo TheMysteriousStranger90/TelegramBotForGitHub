@@ -7,7 +7,8 @@ using System.Security.Cryptography;
 using Newtonsoft.Json;
 using TelegramBotForGitHub.Models;
 using TelegramBotForGitHub.Services;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
+using TelegramBotForGitHub.Models.Configuration;
 using TelegramBotForGitHub.Services.Interfaces;
 
 namespace TelegramBotForGitHub.Functions;
@@ -17,18 +18,18 @@ public class GitHubWebhookFunction
     private readonly ILogger<GitHubWebhookFunction> _logger;
     private readonly IDbService _dbService;
     private readonly ITelegramService _telegramService;
-    private readonly IConfiguration _configuration;
+    private readonly GitHubConfiguration _gitHub;
 
     public GitHubWebhookFunction(
         ILogger<GitHubWebhookFunction> logger,
         IDbService cosmosDbService,
         ITelegramService telegramService,
-        IConfiguration configuration)
+        IOptions<GitHubConfiguration> gitHubOptions)
     {
         _logger = logger;
         _dbService = cosmosDbService;
         _telegramService = telegramService;
-        _configuration = configuration;
+        _gitHub = gitHubOptions.Value;
     }
 
     [Function("GitHubWebhook")]
@@ -75,11 +76,7 @@ public class GitHubWebhookFunction
         if (string.IsNullOrEmpty(signature))
             return false;
 
-        var secret = _configuration["GitHub:WebhookSecret"];
-        if (string.IsNullOrEmpty(secret))
-            return false;
-
-        var expectedSignature = "sha256=" + ComputeHmacSha256(body, secret);
+        var expectedSignature = "sha256=" + ComputeHmacSha256(body, _gitHub.WebhookSecret);
         return signature.Equals(expectedSignature, StringComparison.OrdinalIgnoreCase);
     }
 

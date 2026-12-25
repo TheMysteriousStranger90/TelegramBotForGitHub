@@ -1,33 +1,30 @@
-﻿using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
+﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 using TelegramBotForGitHub.Models;
 using TelegramBotForGitHub.Services;
 using TelegramBotForGitHub.Services.Interfaces;
+using TelegramBotForGitHub.Tests.TestSupport;
 
 namespace TelegramBotForGitHub.Tests;
 
 public class GitHubAuthServiceTests
 {
     private readonly Mock<IDbService> _dbServiceMock;
-    private readonly Mock<IConfiguration> _configurationMock;
-    private readonly Mock<HttpClient> _httpClientMock;
+    private readonly FakeTimeProvider _timeProvider = new(new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
     private readonly Mock<ILogger<GitHubAuthService>> _loggerMock;
     private readonly GitHubAuthService _service;
 
     public GitHubAuthServiceTests()
     {
         _dbServiceMock = new Mock<IDbService>();
-        _configurationMock = new Mock<IConfiguration>();
-        _httpClientMock = new Mock<HttpClient>();
         _loggerMock = new Mock<ILogger<GitHubAuthService>>();
-
-        _configurationMock.Setup(x => x["GitHub:ClientId"]).Returns("test-client-id");
-        _configurationMock.Setup(x => x["BaseUrl"]).Returns("https://example.com");
 
         _service = new GitHubAuthService(
             _dbServiceMock.Object,
-            _configurationMock.Object,
+            TestOptions.GitHub,
+            TestOptions.Bot,
+            _timeProvider,
             new HttpClient(),
             _loggerMock.Object);
     }
@@ -62,7 +59,7 @@ public class GitHubAuthServiceTests
         // Arrange
         var userId = 123L;
         _dbServiceMock.Setup(x => x.GetGitHubTokenAsync(userId))
-            .ReturnsAsync((GitHubOAuthToken)null);
+            .ReturnsAsync((GitHubOAuthToken?)null);
 
         // Act
         var result = await _service.IsUserAuthorizedAsync(userId);
@@ -84,6 +81,42 @@ public class GitHubAuthServiceTests
         Assert.Contains("github.com/login/oauth/authorize", url);
         Assert.Contains("client_id=test-client-id", url);
         Assert.Contains("scope=", url);
+    }
+
+    [Fact]
+    public async Task GetAuthorizationUrl_StoresStateThatExpiresInTenMinutes()
+    {
+        // Arrange
+        GitHubAuthState? stored = null;
+        _dbServiceMock.Setup(x => x.CreateAuthStateAsync(It.IsAny<GitHubAuthState>()))
+            .Callback<GitHubAuthState>(state => stored = state);
+
+        // Act
+        await _service.GetAuthorizationUrl(123L);
+
+        // Assert
+        Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime.AddMinutes(10), stored?.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task ExchangeCodeForTokenAsync_WithExpiredState_ReturnsNull()
+    {
+        // Arrange
+        var state = new GitHubAuthState
+        {
+            UserId = 123L,
+            State = "state",
+            ExpiresAt = _timeProvider.GetUtcNow().UtcDateTime.AddMinutes(10)
+        };
+        _dbServiceMock.Setup(x => x.GetAuthStateAsync("state")).ReturnsAsync(state);
+        _timeProvider.Advance(TimeSpan.FromMinutes(11));
+
+        // Act
+        var token = await _service.ExchangeCodeForTokenAsync("code", "state");
+
+        // Assert
+        Assert.Null(token);
+        Assert.False(state.IsUsed);
     }
 
     [Fact]
