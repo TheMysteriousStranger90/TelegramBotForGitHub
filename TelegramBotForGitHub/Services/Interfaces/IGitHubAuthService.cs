@@ -4,10 +4,10 @@ namespace TelegramBotForGitHub.Services.Interfaces;
 
 public interface IGitHubAuthService
 {
-    Task<string> GetAuthorizationUrl(long userId);
-    Task<GitHubOAuthToken?> ExchangeCodeForTokenAsync(string code, string state);
-    Task<GitHubUserProfile?> GetUserProfileAsync(string accessToken);
-    Task<bool> IsUserAuthorizedAsync(long userId);
-    Task<GitHubOAuthToken?> GetUserTokenAsync(long userId);
-    Task LogoutUserAsync(long userId);
+    Task<string> GetAuthorizationUrl(long userId, CancellationToken cancellationToken);
+    Task<GitHubOAuthToken?> ExchangeCodeForTokenAsync(string code, string state, CancellationToken cancellationToken);
+    Task<GitHubUserProfile?> GetUserProfileAsync(string accessToken, CancellationToken cancellationToken);
+    Task<bool> IsUserAuthorizedAsync(long userId, CancellationToken cancellationToken);
+    Task<GitHubOAuthToken?> GetUserTokenAsync(long userId, CancellationToken cancellationToken);
+    Task LogoutUserAsync(long userId, CancellationToken cancellationToken);
 }

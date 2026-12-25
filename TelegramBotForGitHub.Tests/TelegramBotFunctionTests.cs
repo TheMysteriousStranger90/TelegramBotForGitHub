@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Telegram.Bot.Types;
@@ -14,11 +15,12 @@ public sealed class TelegramBotFunctionTests
     private const string Url = "https://bot.example/api/webhook/telegram";
 
     private readonly Mock<ITelegramService> _telegramService = new();
+    private readonly Mock<IHostApplicationLifetime> _lifetime = new();
     private Message? _handled;
 
     public TelegramBotFunctionTests() =>
-        _telegramService.Setup(s => s.HandleUpdateAsync(It.IsAny<Message>()))
-            .Callback((Message message) => _handled = message)
+        _telegramService.Setup(s => s.HandleUpdateAsync(It.IsAny<Message>(), It.IsAny<CancellationToken>()))
+            .Callback((Message message, CancellationToken _) => _handled = message)
             .Returns(Task.CompletedTask);
 
     [Fact]
@@ -71,7 +73,7 @@ public sealed class TelegramBotFunctionTests
     public async Task Run_WhenHandlingFails_StillAnswersOk()
     {
         // Arrange
-        _telegramService.Setup(s => s.HandleUpdateAsync(It.IsAny<Message>())).ThrowsAsync(new InvalidOperationException());
+        _telegramService.Setup(s => s.HandleUpdateAsync(It.IsAny<Message>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException());
 
         // Act
         var response = await RunAsync(
@@ -81,9 +83,24 @@ public sealed class TelegramBotFunctionTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Run_WithTextMessage_StopsOnlyWithTheApplication()
+    {
+        // Arrange
+        using var stopping = new CancellationTokenSource();
+        _lifetime.Setup(l => l.ApplicationStopping).Returns(stopping.Token);
+
+        // Act
+        await RunAsync(
+            """{"update_id":1,"message":{"message_id":1,"date":1766650000,"chat":{"id":1,"type":"private"},"text":"/start"}}""");
+
+        // Assert
+        _telegramService.Verify(s => s.HandleUpdateAsync(It.IsAny<Message>(), stopping.Token));
+    }
+
     private async Task<FakeHttpResponseData> RunAsync(string body)
     {
-        var function = new TelegramBotFunction(_telegramService.Object, NullLogger<TelegramBotFunction>.Instance);
+        var function = new TelegramBotFunction(_telegramService.Object, NullLogger<TelegramBotFunction>.Instance, _lifetime.Object);
         return (FakeHttpResponseData)await function.Run(new FakeHttpRequestData("POST", Url, body));
     }
 }

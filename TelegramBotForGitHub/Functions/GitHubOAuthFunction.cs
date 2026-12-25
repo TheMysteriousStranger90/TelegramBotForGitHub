@@ -1,5 +1,6 @@
 ﻿using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Net;
 using Telegram.Bot;
@@ -10,15 +11,18 @@ namespace TelegramBotForGitHub.Functions
     public class GitHubOAuthFunction
     {
         private readonly ILogger<GitHubOAuthFunction> _logger;
+        private readonly IHostApplicationLifetime _lifetime;
         private readonly IGitHubAuthService _authService;
         private readonly ITelegramBotClient _telegramBotClient;
 
         public GitHubOAuthFunction(
             ILogger<GitHubOAuthFunction> logger,
             IGitHubAuthService authService,
-            ITelegramBotClient telegramBotClient)
+            ITelegramBotClient telegramBotClient,
+            IHostApplicationLifetime lifetime)
         {
             _logger = logger;
+            _lifetime = lifetime;
             _authService = authService;
             _telegramBotClient = telegramBotClient;
         }
@@ -27,6 +31,10 @@ namespace TelegramBotForGitHub.Functions
         public async Task<HttpResponseData> Run(
             [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "auth/github/callback")] HttpRequestData req)
         {
+            // Not the invocation token: that one is cancelled when the caller disconnects,
+            // and work that has started must finish anyway.
+            var cancellationToken = _lifetime.ApplicationStopping;
+
             _logger.LogInformation("GitHub OAuth callback received");
 
             try
@@ -48,14 +56,14 @@ namespace TelegramBotForGitHub.Functions
                     return CreateErrorResponse(req, "Invalid authorization response.");
                 }
 
-                var token = await _authService.ExchangeCodeForTokenAsync(code, state);
+                var token = await _authService.ExchangeCodeForTokenAsync(code, state, cancellationToken);
                 if (token == null)
                 {
                     _logger.LogWarning("Failed to exchange code for token");
                     return CreateErrorResponse(req, "Failed to complete authorization.");
                 }
 
-                var userProfile = await _authService.GetUserProfileAsync(token.AccessToken);
+                var userProfile = await _authService.GetUserProfileAsync(token.AccessToken, cancellationToken);
                 if (userProfile != null)
                 {
                     var successMessage = $"✅ **Authorization Successful!**\n\n" +
@@ -70,7 +78,7 @@ namespace TelegramBotForGitHub.Functions
                     try
                     {
                         await _telegramBotClient.SendMessage(token.UserId, successMessage, 
-                            parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+                            parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
                         _logger.LogInformation("User {UserId} authorized successfully", token.UserId);
                     }
                     catch (Exception ex)

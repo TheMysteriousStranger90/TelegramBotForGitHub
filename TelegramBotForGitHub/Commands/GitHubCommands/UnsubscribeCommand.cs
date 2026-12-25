@@ -21,7 +21,7 @@ public class UnsubscribeCommand : TextBasedCommand
         _logger = logger;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var parts = message.Text?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         
@@ -33,7 +33,7 @@ public class UnsubscribeCommand : TextBasedCommand
                       "**Usage:** `/unsubscribe owner/repo`\n\n" +
                       "**Example:** `/unsubscribe microsoft/dotnet`",
                 parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
             return;
         }
 
@@ -42,7 +42,7 @@ public class UnsubscribeCommand : TextBasedCommand
 
         try
         {
-            var subscription = await _dbService.GetSubscriptionAsync(message.Chat.Id, repositoryUrl);
+            var subscription = await _dbService.GetSubscriptionAsync(message.Chat.Id, repositoryUrl, cancellationToken);
             
             if (subscription == null)
             {
@@ -52,12 +52,12 @@ public class UnsubscribeCommand : TextBasedCommand
                           $"You are not subscribed to this repository.\n" +
                           $"Use `/subrepos` to see your active subscriptions.",
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
                 return;
             }
 
             subscription.IsActive = false;
-            await _dbService.UpdateSubscriptionAsync(subscription);
+            await _dbService.UpdateSubscriptionAsync(subscription, cancellationToken);
             
             await _telegramClient.SendMessage(
                 chatId: message.Chat.Id,
@@ -65,7 +65,7 @@ public class UnsubscribeCommand : TextBasedCommand
                       $"You will no longer receive notifications for this repository.\n\n" +
                       $"Use `/subscribe {repository}` to re-subscribe at any time.",
                 parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
         }
         catch (Exception ex)
         {
@@ -74,7 +74,7 @@ public class UnsubscribeCommand : TextBasedCommand
                 chatId: message.Chat.Id,
                 text: $"❌ Failed to unsubscribe from {repository}\n\n" +
                       $"Please try again later.",
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
         }
     }
 }

@@ -28,7 +28,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
             CommandText.Parse(message.Text) is { } command &&
             (message.Chat.Type == ChatType.Private || command.Mention is not null);
 
-        public async Task Execute(Message message)
+        public async Task Execute(Message message, CancellationToken cancellationToken)
         {
             _logger.LogInformation("UnhandledCommand: Replying to user {UserId}", message.From?.Id);
 
@@ -54,7 +54,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                     Use /help for a complete list of commands.
                     """,
                 parseMode: ParseMode.Html,
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
         }
     }
 }

@@ -5,5 +5,5 @@ namespace TelegramBotForGitHub.Commands.Core;
 public interface ICommand
 {
     bool CanExecute(Message message);
-    Task Execute(Message message);
+    Task Execute(Message message, CancellationToken cancellationToken);
 }

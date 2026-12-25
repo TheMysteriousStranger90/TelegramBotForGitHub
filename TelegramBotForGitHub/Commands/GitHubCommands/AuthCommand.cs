@@ -25,25 +25,24 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
             _logger = logger;
         }
 
-        public override async Task Execute(Message message)
+        public override async Task Execute(Message message, CancellationToken cancellationToken)
         {
             var chatId = message.Chat.Id;
             var userId = message.From?.Id ?? 0;
             if (userId == 0)
             {
-                await _bot.SendMessage(chatId, "❌ Cannot identify you.");
+                await _bot.SendMessage(chatId, "❌ Cannot identify you.", cancellationToken: cancellationToken);
                 return;
             }
 
             var processing = await _bot.SendMessage(
-                chatId, "🔄 Checking your authorization...");
+                chatId, "🔄 Checking your authorization...", cancellationToken: cancellationToken);
 
             bool isAuth;
             try
             {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                isAuth = await _auth.IsUserAuthorizedAsync(userId)
-                                  .WaitAsync(cts.Token);
+                isAuth = await _auth.IsUserAuthorizedAsync(userId, cancellationToken)
+                    .WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
             }
             catch
             {
@@ -56,21 +55,21 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                 await _bot.EditMessageText(
                     chatId, processing.MessageId,
                     "✅ You’re already authenticated!\nUse /profile, /myrepos, /subscribe, /mynotifications.",
-                    parseMode: ParseMode.Markdown);
+                    parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
                 return;
             }
 
             string url;
             try
             {
-                url = await _auth.GetAuthorizationUrl(userId);
+                url = await _auth.GetAuthorizationUrl(userId, cancellationToken);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to build auth URL for {UserId}", userId);
                 await _bot.EditMessageText(
                     chatId, processing.MessageId,
-                    "❌ Cannot generate auth link, try later.");
+                    "❌ Cannot generate auth link, try later.", cancellationToken: cancellationToken);
                 return;
             }
 
@@ -80,7 +79,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
 
             await _bot.EditMessageText(
                 chatId, processing.MessageId,
-                text, parseMode: ParseMode.Markdown);
+                text, parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
 
             _logger.LogInformation("Sent auth link to user {UserId}", userId);
         }

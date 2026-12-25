@@ -10,6 +10,6 @@ namespace TelegramBotForGitHub.Commands.Core
             CommandText.Parse(message.Text) is { } command &&
             command.Name.Equals(Pattern, StringComparison.OrdinalIgnoreCase);
 
-        public abstract Task Execute(Message message);
+        public abstract Task Execute(Message message, CancellationToken cancellationToken);
     }
 }

@@ -22,13 +22,13 @@ public class SubReposCommand : TextBasedCommand
         _logger = logger;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var userId = message.From!.Id;
         
         try
         {
-            var isAuthorized = await _authService.IsUserAuthorizedAsync(userId);
+            var isAuthorized = await _authService.IsUserAuthorizedAsync(userId, cancellationToken);
             
             if (!isAuthorized)
             {
@@ -36,22 +36,22 @@ public class SubReposCommand : TextBasedCommand
                     chatId: message.Chat.Id,
                     text: "🔐 You need to authorize first. Use `/auth` command to connect your GitHub account.",
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
                 return;
             }
 
-            var token = await _authService.GetUserTokenAsync(userId);
+            var token = await _authService.GetUserTokenAsync(userId, cancellationToken);
             if (token == null)
             {
                 await _telegramClient.SendMessage(
                     chatId: message.Chat.Id,
                     text: "❌ Authorization token not found. Please use `/auth` to authorize again.",
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
                 return;
             }
             
-            var subscriptions = await _dbService.GetChatSubscriptionsAsync(message.Chat.Id);
+            var subscriptions = await _dbService.GetChatSubscriptionsAsync(message.Chat.Id, cancellationToken);
             var activeSubscriptions = subscriptions.Where(s => s.IsActive).ToList();
             
             if (!activeSubscriptions.Any())
@@ -65,7 +65,7 @@ public class SubReposCommand : TextBasedCommand
                           "• Use `/myrepos` to see your GitHub repositories\n" +
                           "• Use `/help` for more commands",
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
                 return;
             }
 
@@ -99,7 +99,7 @@ public class SubReposCommand : TextBasedCommand
                 chatId: message.Chat.Id,
                 text: message_text,
                 parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
         }
         catch (Exception ex)
         {
@@ -108,7 +108,7 @@ public class SubReposCommand : TextBasedCommand
                 chatId: message.Chat.Id,
                 text: "❌ Failed to get your subscriptions.\n\n" +
                       "Please try again later.",
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
         }
     }
 }

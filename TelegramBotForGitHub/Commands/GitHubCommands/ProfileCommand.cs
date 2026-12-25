@@ -19,13 +19,13 @@ public class ProfileCommand : TextBasedCommand
         _authService = authService;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var userId = message.From!.Id;
         
         try
         {
-            var isAuthorized = await _authService.IsUserAuthorizedAsync(userId);
+            var isAuthorized = await _authService.IsUserAuthorizedAsync(userId, cancellationToken);
             
             if (!isAuthorized)
             {
@@ -33,28 +33,28 @@ public class ProfileCommand : TextBasedCommand
                     chatId: message.Chat.Id,
                     text: "🔐 You need to authorize first. Use `/auth` command to connect your GitHub account.",
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
                 return;
             }
 
-            var token = await _authService.GetUserTokenAsync(userId);
+            var token = await _authService.GetUserTokenAsync(userId, cancellationToken);
             if (token == null)
             {
                 await _telegramClient.SendMessage(
                     chatId: message.Chat.Id,
                     text: "❌ Authorization token not found. Please use `/auth` to authorize again.",
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
                 return;
             }
 
-            var userInfo = await _authService.GetUserProfileAsync(token.AccessToken);
+            var userInfo = await _authService.GetUserProfileAsync(token.AccessToken, cancellationToken);
             if (userInfo == null)
             {
                 await _telegramClient.SendMessage(
                     chatId: message.Chat.Id,
                     text: "❌ Failed to retrieve GitHub profile. Please try again later.",
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
                 return;
             }
 
@@ -64,14 +64,14 @@ public class ProfileCommand : TextBasedCommand
                 chatId: message.Chat.Id,
                 text: profileMessage,
                 parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
         }
         catch (Exception)
         {
             await _telegramClient.SendMessage(
                 chatId: message.Chat.Id,
                 text: "❌ An error occurred while fetching your profile. Please try again later.",
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
         }
     }
 

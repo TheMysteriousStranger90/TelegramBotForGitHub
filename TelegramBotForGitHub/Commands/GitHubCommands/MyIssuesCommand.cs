@@ -25,21 +25,21 @@ public class MyIssuesCommand : TextBasedCommand
         _logger = logger;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var chatId = message.Chat.Id;
         var userId = message.From!.Id;
 
-        if (!await _authService.IsUserAuthorizedAsync(userId))
+        if (!await _authService.IsUserAuthorizedAsync(userId, cancellationToken))
         {
-            await _telegramClient.SendMessage(chatId, "🔐 You need to authorize with GitHub first! Use `/auth`.");
+            await _telegramClient.SendMessage(chatId, "🔐 You need to authorize with GitHub first! Use `/auth`.", cancellationToken: cancellationToken);
             return;
         }
 
-        var token = await _authService.GetUserTokenAsync(userId);
+        var token = await _authService.GetUserTokenAsync(userId, cancellationToken);
         if (token == null)
         {
-            await _telegramClient.SendMessage(chatId, "❌ Unable to retrieve your GitHub token. Try `/logout` + `/auth`.");
+            await _telegramClient.SendMessage(chatId, "❌ Unable to retrieve your GitHub token. Try `/logout` + `/auth`.", cancellationToken: cancellationToken);
             return;
         }
 
@@ -53,19 +53,19 @@ public class MyIssuesCommand : TextBasedCommand
             var url = "https://api.github.com/issues?filter=assigned&state=open&sort=updated&per_page=50";
             _logger.LogInformation("Fetching assigned issues for user {UserId}", userId);
 
-            var resp = await _httpClient.GetAsync(url);
+            var resp = await _httpClient.GetAsync(url, cancellationToken);
             if (!resp.IsSuccessStatusCode)
             {
                 _logger.LogError("GitHub API error {Status} fetching assigned issues.", resp.StatusCode);
-                await _telegramClient.SendMessage(chatId, $"❌ Failed to fetch your issues. Status: {resp.StatusCode}");
+                await _telegramClient.SendMessage(chatId, $"❌ Failed to fetch your issues. Status: {resp.StatusCode}", cancellationToken: cancellationToken);
                 return;
             }
 
-            var issues = JsonSerializer.Deserialize<JsonElement[]>(await resp.Content.ReadAsStringAsync()) ?? Array.Empty<JsonElement>();
+            var issues = JsonSerializer.Deserialize<JsonElement[]>(await resp.Content.ReadAsStringAsync(cancellationToken)) ?? Array.Empty<JsonElement>();
 
             if (issues.Length == 0)
             {
-                await _telegramClient.SendMessage(chatId, "🎉 No open issues assigned to you. Great job!");
+                await _telegramClient.SendMessage(chatId, "🎉 No open issues assigned to you. Great job!", cancellationToken: cancellationToken);
                 return;
             }
 
@@ -95,13 +95,13 @@ public class MyIssuesCommand : TextBasedCommand
                     sb.AppendLine($"  Last updated: {updatedAt}\n");
                 }
 
-                await _telegramClient.SendMessage(chatId, sb.ToString(), parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+                await _telegramClient.SendMessage(chatId, sb.ToString(), parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "MyIssuesCommand unexpected error for user {UserId}", userId);
-            await _telegramClient.SendMessage(chatId, "❌ An unexpected error occurred while fetching your issues.");
+            await _telegramClient.SendMessage(chatId, "❌ An unexpected error occurred while fetching your issues.", cancellationToken: cancellationToken);
         }
     }
 }

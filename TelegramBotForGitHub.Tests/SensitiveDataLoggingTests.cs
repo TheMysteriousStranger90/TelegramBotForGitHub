@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Extensions.Hosting;
 using Moq;
 using Telegram.Bot;
 using Telegram.Bot.Requests.Abstractions;
@@ -31,7 +32,7 @@ public sealed class SensitiveDataLoggingTests
             $$"""{"access_token":"{{AccessToken}}","refresh_token":"{{RefreshToken}}","token_type":"bearer","scope":""}""");
 
         // Act
-        var token = await service.ExchangeCodeForTokenAsync("one-time-code", State);
+        var token = await service.ExchangeCodeForTokenAsync("one-time-code", State, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(AccessToken, token?.AccessToken);
@@ -48,7 +49,7 @@ public sealed class SensitiveDataLoggingTests
             $$"""{"error":"bad_verification_code","refresh_token":"{{RefreshToken}}"}""");
 
         // Act
-        var token = await service.ExchangeCodeForTokenAsync("one-time-code", State);
+        var token = await service.ExchangeCodeForTokenAsync("one-time-code", State, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(token);
@@ -64,7 +65,7 @@ public sealed class SensitiveDataLoggingTests
         var service = CreateAuthService(logger, "{}");
 
         // Act
-        var token = await service.ExchangeCodeForTokenAsync("one-time-code", "unknown-state");
+        var token = await service.ExchangeCodeForTokenAsync("one-time-code", "unknown-state", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(token);
@@ -76,7 +77,7 @@ public sealed class SensitiveDataLoggingTests
     {
         // Arrange
         var logger = new RecordingLogger<TelegramBotFunction>();
-        var function = new TelegramBotFunction(Mock.Of<ITelegramService>(), logger);
+        var function = new TelegramBotFunction(Mock.Of<ITelegramService>(), logger, Mock.Of<IHostApplicationLifetime>());
         var request = new FakeHttpRequestData(
             "POST",
             "https://bot.example/api/webhook/telegram",
@@ -104,7 +105,7 @@ public sealed class SensitiveDataLoggingTests
         var service = new TelegramService(bot.Object, serviceLogger, handler);
 
         // Act
-        await service.HandleUpdateAsync(CreateMessage());
+        await service.HandleUpdateAsync(CreateMessage(), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.NotEmpty(handlerLogger.Output);
@@ -119,12 +120,12 @@ public sealed class SensitiveDataLoggingTests
         var handlerLogger = new RecordingLogger<CommandHandler>();
         var command = new Mock<ICommand>();
         command.Setup(c => c.CanExecute(It.IsAny<Message>())).Returns(true);
-        command.Setup(c => c.Execute(It.IsAny<Message>())).ThrowsAsync(new InvalidOperationException("boom"));
+        command.Setup(c => c.Execute(It.IsAny<Message>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("boom"));
         var handler = new CommandHandler([command.Object], new BotIdentity(Mock.Of<ITelegramBotClient>()), handlerLogger);
         var service = new TelegramService(Mock.Of<ITelegramBotClient>(), serviceLogger, handler);
 
         // Act
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.HandleUpdateAsync(CreateMessage()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.HandleUpdateAsync(CreateMessage(), TestContext.Current.CancellationToken));
 
         // Assert
         Assert.Contains("boom", handlerLogger.Output + serviceLogger.Output);
@@ -142,7 +143,7 @@ public sealed class SensitiveDataLoggingTests
         var function = new SetupWebhookFunction(logger, bot.Object, TestOptions.Bot);
 
         // Act
-        var response = await function.Run(new FakeHttpRequestData("POST", "https://bot.example/api/setup/webhook"));
+        var response = await function.Run(new FakeHttpRequestData("POST", "https://bot.example/api/setup/webhook"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
@@ -153,7 +154,7 @@ public sealed class SensitiveDataLoggingTests
     private static GitHubAuthService CreateAuthService(RecordingLogger<GitHubAuthService> logger, string tokenResponse)
     {
         var db = new Mock<IDbService>();
-        db.Setup(d => d.GetAuthStateAsync(State))
+        db.Setup(d => d.GetAuthStateAsync(State, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new GitHubAuthState { UserId = 5, State = State, ExpiresAt = DateTime.UtcNow.AddMinutes(5) });
         var httpClient = new HttpClient(new StubHttpMessageHandler(request =>
             new HttpResponseMessage(HttpStatusCode.OK)

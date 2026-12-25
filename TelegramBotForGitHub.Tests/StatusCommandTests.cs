@@ -18,8 +18,8 @@ public sealed class StatusCommandTests
     public async Task Execute_WhenAuthorized_ShowsConnectionAndActiveSubscriptions()
     {
         // Arrange
-        _auth.Setup(a => a.IsUserAuthorizedAsync(5)).ReturnsAsync(true);
-        _db.Setup(d => d.GetChatSubscriptionsAsync(-100)).ReturnsAsync(
+        _auth.Setup(a => a.IsUserAuthorizedAsync(5, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _db.Setup(d => d.GetChatSubscriptionsAsync(-100, It.IsAny<CancellationToken>())).ReturnsAsync(
         [
             new ChatSubscription { IsActive = true },
             new ChatSubscription { IsActive = true },
@@ -27,7 +27,7 @@ public sealed class StatusCommandTests
         ]);
 
         // Act
-        await CreateCommand().Execute(CreateMessage());
+        await CreateCommand().Execute(CreateMessage(), TestContext.Current.CancellationToken);
 
         // Assert
         var reply = Assert.Single(_bot.Sent);
@@ -40,10 +40,10 @@ public sealed class StatusCommandTests
     public async Task Execute_WhenNotAuthorized_PointsToAuth()
     {
         // Arrange
-        _db.Setup(d => d.GetChatSubscriptionsAsync(-100)).ReturnsAsync([]);
+        _db.Setup(d => d.GetChatSubscriptionsAsync(-100, It.IsAny<CancellationToken>())).ReturnsAsync([]);
 
         // Act
-        await CreateCommand().Execute(CreateMessage());
+        await CreateCommand().Execute(CreateMessage(), TestContext.Current.CancellationToken);
 
         // Assert
         var reply = Assert.Single(_bot.Sent);

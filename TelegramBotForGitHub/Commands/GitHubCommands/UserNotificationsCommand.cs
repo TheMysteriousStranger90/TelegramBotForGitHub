@@ -26,7 +26,7 @@ public class UserNotificationsCommand : TextBasedCommand
         _logger = logger;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var chatId = message.Chat.Id;
         var parts = message.Text?.Trim()
@@ -37,7 +37,7 @@ public class UserNotificationsCommand : TextBasedCommand
             await _telegramClient.SendMessage(chatId,
                 "Usage: `/usernotifications <github-username>`\n" +
                 "Example: `/usernotifications octocat`",
-                parseMode: ParseMode.Markdown);
+                parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
             return;
         }
 
@@ -52,7 +52,7 @@ public class UserNotificationsCommand : TextBasedCommand
             _logger.LogInformation("Fetching mentions for user {Username}", username);
             var url = $"https://api.github.com/search/issues?" +
                       $"q=mentions:{username}+state:open&sort=updated&order=desc&per_page=50";
-            var resp = await _httpClient.GetAsync(url);
+            var resp = await _httpClient.GetAsync(url, cancellationToken);
 
             if (!resp.IsSuccessStatusCode)
             {
@@ -60,18 +60,18 @@ public class UserNotificationsCommand : TextBasedCommand
                     resp.StatusCode, username);
                 await _telegramClient.SendMessage(chatId,
                     $"❌ Failed to fetch notifications for `{username}`. Status: {resp.StatusCode}",
-                    parseMode: ParseMode.Markdown);
+                    parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
                 return;
             }
 
-            var root = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+            var root = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cancellationToken)).RootElement;
             var items = root.GetProperty("items").EnumerateArray().ToList();
 
             if (items.Count == 0)
             {
                 await _telegramClient.SendMessage(chatId,
                     $"📂 User `{username}` has no open mentions.",
-                    parseMode: ParseMode.Markdown);
+                    parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
                 return;
             }
 
@@ -104,7 +104,7 @@ public class UserNotificationsCommand : TextBasedCommand
                 await _telegramClient.SendMessage(
                     chatId,
                     sb.ToString(),
-                    parseMode: ParseMode.Markdown);
+                    parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
             }
         }
         catch (Exception ex)
@@ -112,7 +112,7 @@ public class UserNotificationsCommand : TextBasedCommand
             _logger.LogError(ex, "UserNotificationsCommand unexpected error for user {Username}", username);
             await _telegramClient.SendMessage(chatId,
                 "❌ An unexpected error occurred while fetching user notifications.",
-                parseMode: ParseMode.Markdown);
+                parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
         }
     }
 }

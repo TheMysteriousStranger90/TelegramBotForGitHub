@@ -1,5 +1,6 @@
 ﻿using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Text;
@@ -16,6 +17,7 @@ namespace TelegramBotForGitHub.Functions;
 public class GitHubWebhookFunction
 {
     private readonly ILogger<GitHubWebhookFunction> _logger;
+    private readonly IHostApplicationLifetime _lifetime;
     private readonly IDbService _dbService;
     private readonly ITelegramService _telegramService;
     private readonly GitHubConfiguration _gitHub;
@@ -24,9 +26,11 @@ public class GitHubWebhookFunction
         ILogger<GitHubWebhookFunction> logger,
         IDbService cosmosDbService,
         ITelegramService telegramService,
-        IOptions<GitHubConfiguration> gitHubOptions)
+        IOptions<GitHubConfiguration> gitHubOptions,
+        IHostApplicationLifetime lifetime)
     {
         _logger = logger;
+        _lifetime = lifetime;
         _dbService = cosmosDbService;
         _telegramService = telegramService;
         _gitHub = gitHubOptions.Value;
@@ -36,11 +40,15 @@ public class GitHubWebhookFunction
     public async Task<HttpResponseData> Run(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "webhook/github")] HttpRequestData req)
     {
+        // Not the invocation token: that one is cancelled when the caller disconnects,
+        // and work that has started must finish anyway.
+        var cancellationToken = _lifetime.ApplicationStopping;
+
         _logger.LogInformation("GitHub webhook received");
 
         try
         {
-            var body = await new StreamReader(req.Body).ReadToEndAsync();
+            var body = await new StreamReader(req.Body).ReadToEndAsync(cancellationToken);
             
             var signature = req.Headers.GetValues("X-Hub-Signature-256").FirstOrDefault();
             if (!VerifySignature(body, signature))
@@ -56,11 +64,11 @@ public class GitHubWebhookFunction
                 return req.CreateResponse(HttpStatusCode.BadRequest);
             }
 
-            await ProcessGitHubEvent(eventType, body);
+            await ProcessGitHubEvent(eventType, body, cancellationToken);
 
             var response = req.CreateResponse(HttpStatusCode.OK);
             response.Headers.Add("Content-Type", "application/json");
-            await response.WriteStringAsync("{\"status\":\"ok\"}");
+            await response.WriteStringAsync("{\"status\":\"ok\"}", cancellationToken);
             
             return response;
         }
@@ -90,7 +98,7 @@ public class GitHubWebhookFunction
         return Convert.ToHexString(hashBytes).ToLower();
     }
 
-    private async Task ProcessGitHubEvent(string eventType, string body)
+    private async Task ProcessGitHubEvent(string eventType, string body, CancellationToken cancellationToken)
     {
         try
         {
@@ -101,7 +109,7 @@ public class GitHubWebhookFunction
                 return;
             }
 
-            var subscriptions = await _dbService.GetSubscriptionsAsync(repositoryUrl);
+            var subscriptions = await _dbService.GetSubscriptionsAsync(repositoryUrl, cancellationToken);
             if (!subscriptions.Any())
             {
                 _logger.LogInformation("No subscriptions found for repository {RepositoryUrl}", repositoryUrl);
@@ -130,7 +138,7 @@ public class GitHubWebhookFunction
                 {
                     try
                     {
-                        await _telegramService.SendNotificationAsync(subscription.ChatId, message);
+                        await _telegramService.SendNotificationAsync(subscription.ChatId, message, cancellationToken);
                         
                         await _dbService.LogNotificationEntityAsync(
                             new NotificationLogEntity() 
@@ -140,7 +148,7 @@ public class GitHubWebhookFunction
                                 EventType = eventType,
                                 Message = message,
                                 Success = true
-                            });
+                            }, cancellationToken);
                     }
                     catch (Exception ex)
                     {
@@ -154,7 +162,7 @@ public class GitHubWebhookFunction
                                 EventType = eventType,
                                 Message = message,
                                 Success = false
-                            });
+                            }, cancellationToken);
                     }
                 }
             }

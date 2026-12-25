@@ -20,7 +20,7 @@ namespace TelegramBotForGitHub.Services
             _commandHandler = commandHandler;
         }
 
-        public async Task HandleUpdateAsync(Message message)
+        public async Task HandleUpdateAsync(Message message, CancellationToken cancellationToken)
         {
             try
             {
@@ -30,7 +30,7 @@ namespace TelegramBotForGitHub.Services
                 if (message.Text != null)
                 {
                     _logger.LogInformation("TelegramService: Message text is not null, calling command handler");
-                    await _commandHandler.Execute(message);
+                    await _commandHandler.Execute(message, cancellationToken);
                     _logger.LogInformation("TelegramService: Command handler executed successfully");
                 }
                 else
@@ -45,7 +45,7 @@ namespace TelegramBotForGitHub.Services
                 try
                 {
                     await _botClient.SendMessage(message.Chat.Id, 
-                        "Sorry, I encountered an error while processing your message. Please try again later.");
+                        "Sorry, I encountered an error while processing your message. Please try again later.", cancellationToken: cancellationToken);
                 }
                 catch (Exception sendEx)
                 {
@@ -56,11 +56,11 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task SendNotificationAsync(long chatId, string message)
+        public async Task SendNotificationAsync(long chatId, string message, CancellationToken cancellationToken)
         {
             try
             {
-                await _botClient.SendMessage(chatId, message, parseMode: Telegram.Bot.Types.Enums.ParseMode.Html);
+                await _botClient.SendMessage(chatId, message, parseMode: Telegram.Bot.Types.Enums.ParseMode.Html, cancellationToken: cancellationToken);
                 _logger.LogInformation("Notification sent to chat {ChatId}", chatId);
             }
             catch (Exception ex)

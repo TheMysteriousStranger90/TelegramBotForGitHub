@@ -16,7 +16,7 @@ public class StartCommand : TextBasedCommand
         _telegramClient = telegramClient;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var welcomeMessage = new StringBuilder()
             .AppendLine("🚀 **Welcome to GitHub Bot!**")
@@ -61,6 +61,6 @@ public class StartCommand : TextBasedCommand
             chatId: message.Chat.Id,
             text: welcomeMessage,
             parseMode: ParseMode.Markdown,
-            cancellationToken: CancellationToken.None);
+            cancellationToken: cancellationToken);
     }
 }

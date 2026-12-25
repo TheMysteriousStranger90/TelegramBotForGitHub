@@ -22,14 +22,14 @@ public class UserPullRequestsCommand : TextBasedCommand
         _logger = logger;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var chatId = message.Chat.Id;
         var parts = message.Text?.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
 
         if (parts?.Length != 2 || string.IsNullOrWhiteSpace(parts[1]))
         {
-            await _telegramClient.SendMessage(chatId, "Usage: `/userpullrequests <github-username>`\nExample: `/userpullrequests octocat`", parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+            await _telegramClient.SendMessage(chatId, "Usage: `/userpullrequests <github-username>`\nExample: `/userpullrequests octocat`", parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
             return;
         }
 
@@ -44,20 +44,20 @@ public class UserPullRequestsCommand : TextBasedCommand
             var url = $"https://api.github.com/search/issues?q=is:pr+is:open+author:{username}&sort=updated&order=desc&per_page=50";
             _logger.LogInformation("Fetching public PRs for user {Username}", username);
 
-            var resp = await _httpClient.GetAsync(url);
+            var resp = await _httpClient.GetAsync(url, cancellationToken);
             if (!resp.IsSuccessStatusCode)
             {
                 _logger.LogError("GitHub API error {Status} fetching PRs for {Username}.", resp.StatusCode, username);
-                await _telegramClient.SendMessage(chatId, $"❌ Failed to fetch pull requests for `{username}`. Status: {resp.StatusCode}", parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+                await _telegramClient.SendMessage(chatId, $"❌ Failed to fetch pull requests for `{username}`. Status: {resp.StatusCode}", parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
                 return;
             }
 
-            var searchResult = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+            var searchResult = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(cancellationToken)).RootElement;
             var prs = searchResult.GetProperty("items").EnumerateArray().ToList();
 
             if (prs.Count == 0)
             {
-                await _telegramClient.SendMessage(chatId, $"📂 User `{username}` has no open public pull requests.", parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+                await _telegramClient.SendMessage(chatId, $"📂 User `{username}` has no open public pull requests.", parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
                 return;
             }
             
@@ -84,13 +84,13 @@ public class UserPullRequestsCommand : TextBasedCommand
                     sb.AppendLine($"  [`{repoName}#{prNumber}`]({pr.GetProperty("html_url")})\n");
                 }
 
-                await _telegramClient.SendMessage(chatId, sb.ToString(), parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+                await _telegramClient.SendMessage(chatId, sb.ToString(), parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "UserPullRequestsCommand unexpected error for user {Username}", username);
-            await _telegramClient.SendMessage(chatId, "❌ An unexpected error occurred while fetching user pull requests.");
+            await _telegramClient.SendMessage(chatId, "❌ An unexpected error occurred while fetching user pull requests.", cancellationToken: cancellationToken);
         }
     }
 }

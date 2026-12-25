@@ -26,22 +26,22 @@ public class MyReposCommand : TextBasedCommand
         _logger = logger;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var chatId = message.Chat.Id;
         var userId = message.From!.Id;
 
-        if (!await _authService.IsUserAuthorizedAsync(userId))
+        if (!await _authService.IsUserAuthorizedAsync(userId, cancellationToken))
         {
-            await _telegramClient.SendMessage(chatId, "🔐 You need to authorize with GitHub first! Use `/auth`.");
+            await _telegramClient.SendMessage(chatId, "🔐 You need to authorize with GitHub first! Use `/auth`.", cancellationToken: cancellationToken);
             return;
         }
 
-        var token = await _authService.GetUserTokenAsync(userId);
+        var token = await _authService.GetUserTokenAsync(userId, cancellationToken);
         if (token == null)
         {
             await _telegramClient.SendMessage(chatId,
-                "❌ Unable to retrieve your GitHub token. Try `/logout` + `/auth`.");
+                "❌ Unable to retrieve your GitHub token. Try `/logout` + `/auth`.", cancellationToken: cancellationToken);
             return;
         }
 
@@ -60,17 +60,17 @@ public class MyReposCommand : TextBasedCommand
                 var url = $"https://api.github.com/user/repos?sort=updated&type=all&per_page={perPage}&page={page}";
                 _logger.LogInformation("Fetch page {Page}: {Url}", page, url);
 
-                var resp = await _httpClient.GetAsync(url);
+                var resp = await _httpClient.GetAsync(url, cancellationToken);
                 if (!resp.IsSuccessStatusCode)
                 {
                     _logger.LogError("GitHub API {Status} at {Url}", resp.StatusCode, url);
                     await _telegramClient.SendMessage(chatId,
-                        $"❌ Failed to fetch repos (page {page}). Status: {resp.StatusCode}");
+                        $"❌ Failed to fetch repos (page {page}). Status: {resp.StatusCode}", cancellationToken: cancellationToken);
                     return;
                 }
 
                 var pageRepos = JsonSerializer
-                                    .Deserialize<JsonElement[]>(await resp.Content.ReadAsStringAsync())
+                                    .Deserialize<JsonElement[]>(await resp.Content.ReadAsStringAsync(cancellationToken))
                                 ?? Array.Empty<JsonElement>();
 
                 if (pageRepos.Length == 0) break;
@@ -81,7 +81,7 @@ public class MyReposCommand : TextBasedCommand
 
             if (allRepos.Count == 0)
             {
-                await _telegramClient.SendMessage(chatId, "📂 No repositories found.");
+                await _telegramClient.SendMessage(chatId, "📂 No repositories found.", cancellationToken: cancellationToken);
                 return;
             }
 
@@ -119,12 +119,12 @@ public class MyReposCommand : TextBasedCommand
 
                 try
                 {
-                    await _telegramClient.SendMessage(chatId, sb.ToString());
+                    await _telegramClient.SendMessage(chatId, sb.ToString(), cancellationToken: cancellationToken);
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Failed to send batch {Batch}", i + 1);
-                    await _telegramClient.SendMessage(chatId, $"⚠️ Failed to send batch {i + 1}. See logs.");
+                    await _telegramClient.SendMessage(chatId, $"⚠️ Failed to send batch {i + 1}. See logs.", cancellationToken: cancellationToken);
                 }
             }
         }
@@ -132,7 +132,7 @@ public class MyReposCommand : TextBasedCommand
         {
             _logger.LogError(ex, "MyReposCommand unexpected error for user {UserId}", userId);
             await _telegramClient.SendMessage(chatId,
-                "❌ Unexpected error occurred. Please try again later or contact support.");
+                "❌ Unexpected error occurred. Please try again later or contact support.", cancellationToken: cancellationToken);
         }
     }
 }

@@ -31,13 +31,13 @@ namespace TelegramBotForGitHub.Services
         
         #region GitHub OAuth Methods
 
-        public async Task<GitHubOAuthToken?> GetGitHubTokenAsync(long userId)
+        public async Task<GitHubOAuthToken?> GetGitHubTokenAsync(long userId, CancellationToken cancellationToken)
         {
             try
             {
                 _logger.LogInformation("TableStorageService: Getting GitHub token for user {UserId}", userId);
                 
-                var response = await _tableClient.GetEntityAsync<GitHubOAuthTokenEntity>("GitHubOAuthToken", userId.ToString());
+                var response = await _tableClient.GetEntityAsync<GitHubOAuthTokenEntity>("GitHubOAuthToken", userId.ToString(), cancellationToken: cancellationToken);
                 var token = response.Value.ToGitHubOAuthToken();
                 
                 _logger.LogInformation("TableStorageService: Token query completed for user {UserId}, found: {Found}", 
@@ -63,12 +63,12 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task CreateOrUpdateTokenAsync(GitHubOAuthToken token)
+        public async Task CreateOrUpdateTokenAsync(GitHubOAuthToken token, CancellationToken cancellationToken)
         {
             try
             {
                 var entity = GitHubOAuthTokenEntity.FromGitHubOAuthToken(token);
-                await _tableClient.UpsertEntityAsync(entity);
+                await _tableClient.UpsertEntityAsync(entity, cancellationToken: cancellationToken);
                 _logger.LogInformation("GitHub token saved for user {UserId}", token.UserId);
             }
             catch (RequestFailedException ex) when (ex.Status == 503)
@@ -85,15 +85,15 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task DeactivateUserTokenAsync(long userId)
+        public async Task DeactivateUserTokenAsync(long userId, CancellationToken cancellationToken)
         {
             try
             {
-                var token = await GetGitHubTokenAsync(userId);
+                var token = await GetGitHubTokenAsync(userId, cancellationToken);
                 if (token != null)
                 {
                     token.IsActive = false;
-                    await CreateOrUpdateTokenAsync(token);
+                    await CreateOrUpdateTokenAsync(token, cancellationToken);
                 }
             }
             catch (Exception ex)
@@ -107,12 +107,12 @@ namespace TelegramBotForGitHub.Services
 
         #region GitHub Auth State Methods
 
-        public async Task CreateAuthStateAsync(GitHubAuthState authState)
+        public async Task CreateAuthStateAsync(GitHubAuthState authState, CancellationToken cancellationToken)
         {
             try
             {
                 var entity = GitHubAuthStateEntity.FromGitHubAuthState(authState);
-                await _tableClient.AddEntityAsync(entity);
+                await _tableClient.AddEntityAsync(entity, cancellationToken: cancellationToken);
                 _logger.LogInformation("Auth state created for user {UserId}", authState.UserId);
             }
             catch (RequestFailedException ex) when (ex.Status == 503)
@@ -129,12 +129,12 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task<GitHubAuthState?> GetAuthStateAsync(string state)
+        public async Task<GitHubAuthState?> GetAuthStateAsync(string state, CancellationToken cancellationToken)
         {
             try
             {
                 var query = _tableClient.QueryAsync<GitHubAuthStateEntity>(
-                    entity => entity.PartitionKey == "GitHubAuthState" && entity.State == state);
+                    entity => entity.PartitionKey == "GitHubAuthState" && entity.State == state, cancellationToken: cancellationToken);
 
                 await foreach (var entity in query)
                 {
@@ -156,12 +156,12 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task UpdateAuthStateAsync(GitHubAuthState authState)
+        public async Task UpdateAuthStateAsync(GitHubAuthState authState, CancellationToken cancellationToken)
         {
             try
             {
                 var entity = GitHubAuthStateEntity.FromGitHubAuthState(authState);
-                await _tableClient.UpsertEntityAsync(entity);
+                await _tableClient.UpsertEntityAsync(entity, cancellationToken: cancellationToken);
                 _logger.LogInformation("Auth state updated for user {UserId}", authState.UserId);
             }
             catch (RequestFailedException ex) when (ex.Status == 503)
@@ -182,17 +182,17 @@ namespace TelegramBotForGitHub.Services
 
         #region ChatSubscription Methods
         
-        public async Task<List<ChatSubscription>> GetSubscriptionsAsync(string repositoryUrl)
+        public async Task<List<ChatSubscription>> GetSubscriptionsAsync(string repositoryUrl, CancellationToken cancellationToken)
         {
-            return await GetSubscriptionsForRepositoryAsync(repositoryUrl);
+            return await GetSubscriptionsForRepositoryAsync(repositoryUrl, cancellationToken);
         }
 
-        public async Task<ChatSubscription?> GetSubscriptionAsync(long chatId, string repositoryUrl)
+        public async Task<ChatSubscription?> GetSubscriptionAsync(long chatId, string repositoryUrl, CancellationToken cancellationToken)
         {
             try
             {
                 var rowKey = $"{chatId}_{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(repositoryUrl))}";
-                var response = await _tableClient.GetEntityAsync<ChatSubscriptionEntity>("ChatSubscription", rowKey);
+                var response = await _tableClient.GetEntityAsync<ChatSubscriptionEntity>("ChatSubscription", rowKey, cancellationToken: cancellationToken);
                 return response.Value.ToChatSubscription();
             }
             catch (RequestFailedException ex) when (ex.Status == 404)
@@ -214,7 +214,7 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task CreateSubscriptionAsync(ChatSubscription subscription)
+        public async Task CreateSubscriptionAsync(ChatSubscription subscription, CancellationToken cancellationToken)
         {
             try
             {
@@ -225,7 +225,7 @@ namespace TelegramBotForGitHub.Services
                 subscription.UserId = subscription.ChatId;
 
                 var entity = ChatSubscriptionEntity.FromChatSubscription(subscription);
-                await _tableClient.AddEntityAsync(entity);
+                await _tableClient.AddEntityAsync(entity, cancellationToken: cancellationToken);
                 _logger.LogInformation("Subscription created for chat {ChatId} and repository {RepositoryUrl}",
                     subscription.ChatId, subscription.RepositoryUrl);
             }
@@ -244,13 +244,13 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task UpdateSubscriptionAsync(ChatSubscription subscription)
+        public async Task UpdateSubscriptionAsync(ChatSubscription subscription, CancellationToken cancellationToken)
         {
             try
             {
                 subscription.UpdatedAt = _timeProvider.GetUtcNow().UtcDateTime;
                 var entity = ChatSubscriptionEntity.FromChatSubscription(subscription);
-                await _tableClient.UpsertEntityAsync(entity);
+                await _tableClient.UpsertEntityAsync(entity, cancellationToken: cancellationToken);
                 _logger.LogInformation("Subscription updated for chat {ChatId} and repository {RepositoryUrl}",
                     subscription.ChatId, subscription.RepositoryUrl);
             }
@@ -269,12 +269,12 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task<List<ChatSubscription>> GetChatSubscriptionsAsync(long chatId)
+        public async Task<List<ChatSubscription>> GetChatSubscriptionsAsync(long chatId, CancellationToken cancellationToken)
         {
             try
             {
                 var query = _tableClient.QueryAsync<ChatSubscriptionEntity>(
-                    entity => entity.PartitionKey == "ChatSubscription" && entity.ChatId == chatId);
+                    entity => entity.PartitionKey == "ChatSubscription" && entity.ChatId == chatId, cancellationToken: cancellationToken);
 
                 var subscriptions = new List<ChatSubscription>();
                 await foreach (var entity in query)
@@ -298,14 +298,14 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task<List<ChatSubscription>> GetSubscriptionsForRepositoryAsync(string repositoryUrl)
+        public async Task<List<ChatSubscription>> GetSubscriptionsForRepositoryAsync(string repositoryUrl, CancellationToken cancellationToken)
         {
             try
             {
                 var query = _tableClient.QueryAsync<ChatSubscriptionEntity>(
                     entity => entity.PartitionKey == "ChatSubscription" && 
                               entity.RepositoryUrl == repositoryUrl && 
-                              entity.IsActive == true);
+                              entity.IsActive == true, cancellationToken: cancellationToken);
 
                 var subscriptions = new List<ChatSubscription>();
                 await foreach (var entity in query)
@@ -334,14 +334,14 @@ namespace TelegramBotForGitHub.Services
         
         #region Notification Log Methods
 
-        public async Task LogNotificationEntityAsync(NotificationLogEntity entity)
+        public async Task LogNotificationEntityAsync(NotificationLogEntity entity, CancellationToken cancellationToken)
         {
             try
             {
                 entity.RowKey = Guid.NewGuid().ToString();
                 entity.CreatedAt = _timeProvider.GetUtcNow().UtcDateTime;
 
-                await _tableClient.AddEntityAsync(entity);
+                await _tableClient.AddEntityAsync(entity, cancellationToken: cancellationToken);
                 _logger.LogInformation("Notification log entity created for chat {ChatId}", entity.ChatId);
             }
             catch (RequestFailedException ex) when (ex.Status == 503)
@@ -356,12 +356,12 @@ namespace TelegramBotForGitHub.Services
             }
         }
         
-        public async Task<List<NotificationLogEntity>> GetNotificationLogsAsync(long chatId)
+        public async Task<List<NotificationLogEntity>> GetNotificationLogsAsync(long chatId, CancellationToken cancellationToken)
         {
             try
             {
                 var query = _tableClient.QueryAsync<NotificationLogEntity>(
-                    entity => entity.PartitionKey == "NotificationLog" && entity.ChatId == chatId);
+                    entity => entity.PartitionKey == "NotificationLog" && entity.ChatId == chatId, cancellationToken: cancellationToken);
 
                 var logs = new List<NotificationLogEntity>();
                 await foreach (var entity in query)

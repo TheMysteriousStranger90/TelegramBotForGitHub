@@ -24,7 +24,7 @@ public sealed class CommandRoutingTests
     public async Task Execute_WithKnownCommand_RunsIt(string text)
     {
         // Act
-        await CreateHandler().Execute(CreateMessage(text));
+        await CreateHandler().Execute(CreateMessage(text), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Contains("GitHub Bot Commands", Assert.Single(_bot.Sent).Text);
@@ -37,7 +37,7 @@ public sealed class CommandRoutingTests
     public async Task Execute_WithUnknownCommandInPrivateChat_Replies(string text)
     {
         // Act
-        await CreateHandler().Execute(CreateMessage(text));
+        await CreateHandler().Execute(CreateMessage(text), TestContext.Current.CancellationToken);
 
         // Assert
         var reply = Assert.Single(_bot.Sent);
@@ -54,7 +54,7 @@ public sealed class CommandRoutingTests
     public async Task Execute_InGroupWithTextForSomeoneElse_StaysSilent(string text)
     {
         // Act
-        await CreateHandler().Execute(CreateMessage(text, ChatType.Supergroup));
+        await CreateHandler().Execute(CreateMessage(text, ChatType.Supergroup), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(_bot.Sent);
@@ -66,7 +66,7 @@ public sealed class CommandRoutingTests
     public async Task Execute_InGroupWithTextForThisBot_Replies(string text, string expected)
     {
         // Act
-        await CreateHandler().Execute(CreateMessage(text, ChatType.Supergroup));
+        await CreateHandler().Execute(CreateMessage(text, ChatType.Supergroup), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Contains(expected, Assert.Single(_bot.Sent).Text);
@@ -79,8 +79,8 @@ public sealed class CommandRoutingTests
         var handler = CreateHandler();
 
         // Act
-        await handler.Execute(CreateMessage("/help@github_test_bot"));
-        await handler.Execute(CreateMessage("/help@github_test_bot"));
+        await handler.Execute(CreateMessage("/help@github_test_bot"), TestContext.Current.CancellationToken);
+        await handler.Execute(CreateMessage("/help@github_test_bot"), TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1, _bot.GetMeCalls);
@@ -90,9 +90,9 @@ public sealed class CommandRoutingTests
     public async Task Execute_WithEveryCommandNamedInHelp_FindsAnImplementation()
     {
         // Arrange
-        await CreateHandler().Execute(CreateMessage("/help"));
-        await CreateHandler().Execute(CreateMessage("/start"));
-        await CreateHandler().Execute(CreateMessage("/unknown"));
+        await CreateHandler().Execute(CreateMessage("/help"), TestContext.Current.CancellationToken);
+        await CreateHandler().Execute(CreateMessage("/start"), TestContext.Current.CancellationToken);
+        await CreateHandler().Execute(CreateMessage("/unknown"), TestContext.Current.CancellationToken);
         var commands = typeof(TextBasedCommand).Assembly.GetTypes()
             .Where(type => type.IsSubclassOf(typeof(TextBasedCommand)) && !type.IsAbstract)
             .Select(type => (ICommand)RuntimeHelpers.GetUninitializedObject(type))

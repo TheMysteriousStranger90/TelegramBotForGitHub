@@ -13,10 +13,10 @@ public sealed class StatusCommand(
 {
     protected override string Pattern => "status";
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
-        var isAuthorized = message.From is { } user && await authService.IsUserAuthorizedAsync(user.Id);
-        var subscriptions = await dbService.GetChatSubscriptionsAsync(message.Chat.Id);
+        var isAuthorized = message.From is { } user && await authService.IsUserAuthorizedAsync(user.Id, cancellationToken);
+        var subscriptions = await dbService.GetChatSubscriptionsAsync(message.Chat.Id, cancellationToken);
         var connection = isAuthorized
             ? "✅ GitHub: connected"
             : "🔐 GitHub: not connected. Use /auth to connect your account";
@@ -32,6 +32,6 @@ public sealed class StatusCommand(
 
                 Use /subrepos to see the subscriptions.
                 """,
-            parseMode: ParseMode.Html);
+            parseMode: ParseMode.Html, cancellationToken: cancellationToken);
     }
 }

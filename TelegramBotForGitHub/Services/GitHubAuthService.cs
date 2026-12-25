@@ -34,14 +34,13 @@ namespace TelegramBotForGitHub.Services
             _httpClient.Timeout = TimeSpan.FromSeconds(30);
         }
 
-        public async Task<bool> IsUserAuthorizedAsync(long userId)
+        public async Task<bool> IsUserAuthorizedAsync(long userId, CancellationToken cancellationToken)
         {
             try
             {
                 _logger.LogInformation("Checking authorization for user {UserId}", userId);
 
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-                var token = await _dbService.GetGitHubTokenAsync(userId);
+                var token = await _dbService.GetGitHubTokenAsync(userId, cancellationToken);
                 return token != null && token.IsActive;
             }
             catch (OperationCanceledException)
@@ -56,7 +55,7 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task<string> GetAuthorizationUrl(long userId)
+        public async Task<string> GetAuthorizationUrl(long userId, CancellationToken cancellationToken)
         {
             var state = Guid.NewGuid().ToString();
             var now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -68,7 +67,7 @@ namespace TelegramBotForGitHub.Services
                 CreatedAt = now,
                 ExpiresAt = now.AddMinutes(10)
             };
-            await _dbService.CreateAuthStateAsync(authState);
+            await _dbService.CreateAuthStateAsync(authState, cancellationToken);
 
             var redirectUri = $"{_bot.BaseUrl}/api/auth/github/callback";
             
@@ -92,13 +91,13 @@ namespace TelegramBotForGitHub.Services
             return authUrl;
         }
 
-        public async Task<GitHubOAuthToken?> ExchangeCodeForTokenAsync(string code, string state)
+        public async Task<GitHubOAuthToken?> ExchangeCodeForTokenAsync(string code, string state, CancellationToken cancellationToken)
         {
             try
             {
                 _logger.LogInformation("Exchanging authorization code for a token");
 
-                var authState = await _dbService.GetAuthStateAsync(state);
+                var authState = await _dbService.GetAuthStateAsync(state, cancellationToken);
                 if (authState == null)
                 {
                     _logger.LogWarning("Auth state not found");
@@ -118,7 +117,7 @@ namespace TelegramBotForGitHub.Services
                 }
 
                 authState.IsUsed = true;
-                await _dbService.UpdateAuthStateAsync(authState);
+                await _dbService.UpdateAuthStateAsync(authState, cancellationToken);
 
                 var tokenRequest = new
                 {
@@ -134,7 +133,7 @@ namespace TelegramBotForGitHub.Services
                 _httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
                 _httpClient.DefaultRequestHeaders.Add("User-Agent", "TelegramBotForGitHub");
 
-                var response = await _httpClient.PostAsync("https://github.com/login/oauth/access_token", content);
+                var response = await _httpClient.PostAsync("https://github.com/login/oauth/access_token", content, cancellationToken);
 
                 if (!response.IsSuccessStatusCode)
                 {
@@ -142,7 +141,7 @@ namespace TelegramBotForGitHub.Services
                     return null;
                 }
 
-                var responseContent = await response.Content.ReadAsStringAsync();
+                var responseContent = await response.Content.ReadAsStringAsync(cancellationToken);
                 var tokenResponse = JsonConvert.DeserializeObject<dynamic>(responseContent);
 
                 if (tokenResponse?.access_token == null)
@@ -166,9 +165,9 @@ namespace TelegramBotForGitHub.Services
                 _logger.LogInformation("Token created for user {UserId} with scopes: {Scopes}", 
                     authState.UserId, token.Scope);
 
-                await _dbService.CreateOrUpdateTokenAsync(token);
+                await _dbService.CreateOrUpdateTokenAsync(token, cancellationToken);
 
-                var grantedScopes = await GetTokenScopesAsync(token.AccessToken);
+                var grantedScopes = await GetTokenScopesAsync(token.AccessToken, cancellationToken);
                 _logger.LogInformation("Verified token scopes for user {UserId}: {VerifiedScopes}", 
                     authState.UserId, string.Join(", ", grantedScopes));
 
@@ -181,7 +180,7 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task<string[]> GetTokenScopesAsync(string accessToken)
+        public async Task<string[]> GetTokenScopesAsync(string accessToken, CancellationToken cancellationToken)
         {
             try
             {
@@ -190,7 +189,7 @@ namespace TelegramBotForGitHub.Services
                 _httpClient.DefaultRequestHeaders.Add("User-Agent", "TelegramBotForGitHub");
                 _httpClient.DefaultRequestHeaders.Add("Accept", "application/vnd.github+json");
 
-                var response = await _httpClient.GetAsync("https://api.github.com/user");
+                var response = await _httpClient.GetAsync("https://api.github.com/user", cancellationToken);
 
                 if (response.Headers.TryGetValues("X-OAuth-Scopes", out var scopes))
                 {
@@ -206,7 +205,7 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task<GitHubUserProfile?> GetUserProfileAsync(string accessToken)
+        public async Task<GitHubUserProfile?> GetUserProfileAsync(string accessToken, CancellationToken cancellationToken)
         {
             try
             {
@@ -215,7 +214,7 @@ namespace TelegramBotForGitHub.Services
                 _httpClient.DefaultRequestHeaders.Add("User-Agent", "TelegramBotForGitHub");
                 _httpClient.DefaultRequestHeaders.Add("Accept", "application/vnd.github+json");
 
-                var response = await _httpClient.GetAsync("https://api.github.com/user");
+                var response = await _httpClient.GetAsync("https://api.github.com/user", cancellationToken);
 
                 if (!response.IsSuccessStatusCode)
                 {
@@ -223,7 +222,7 @@ namespace TelegramBotForGitHub.Services
                     return null;
                 }
 
-                var content = await response.Content.ReadAsStringAsync();
+                var content = await response.Content.ReadAsStringAsync(cancellationToken);
                 return JsonConvert.DeserializeObject<GitHubUserProfile>(content);
             }
             catch (Exception ex)
@@ -233,11 +232,11 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task<GitHubOAuthToken?> GetUserTokenAsync(long userId)
+        public async Task<GitHubOAuthToken?> GetUserTokenAsync(long userId, CancellationToken cancellationToken)
         {
             try
             {
-                return await _dbService.GetGitHubTokenAsync(userId);
+                return await _dbService.GetGitHubTokenAsync(userId, cancellationToken);
             }
             catch (Exception ex)
             {
@@ -246,11 +245,11 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task LogoutUserAsync(long userId)
+        public async Task LogoutUserAsync(long userId, CancellationToken cancellationToken)
         {
             try
             {
-                await _dbService.DeactivateUserTokenAsync(userId);
+                await _dbService.DeactivateUserTokenAsync(userId, cancellationToken);
             }
             catch (Exception ex)
             {

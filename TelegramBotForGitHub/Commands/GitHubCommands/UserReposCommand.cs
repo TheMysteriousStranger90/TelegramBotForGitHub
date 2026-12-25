@@ -26,7 +26,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
             _logger          = logger;
         }
         
-        public override async Task Execute(Message message)
+        public override async Task Execute(Message message, CancellationToken cancellationToken)
         {
             var chatId = message.Chat.Id;
             var parts  = message.Text?.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
@@ -36,7 +36,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                 await _telegramClient.SendMessage(chatId,
                     "Usage: `/userrepos <github-username>`\n\n" +
                     "Example: `/userrepos octocat`",
-                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
                 return;
             }
 
@@ -56,12 +56,12 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                     var url = $"https://api.github.com/users/{username}/repos?sort=updated&per_page={perPage}&page={page}";
                     _logger.LogInformation("Fetching public repos of {User}: {Url}", username, url);
 
-                    var resp = await _httpClient.GetAsync(url);
+                    var resp = await _httpClient.GetAsync(url, cancellationToken);
                     if (resp.StatusCode == HttpStatusCode.NotFound)
                     {
                         await _telegramClient.SendMessage(chatId,
                             $"❌ User `{username}` not found.",
-                            parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+                            parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
                         return;
                     }
 
@@ -69,12 +69,12 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                     {
                         _logger.LogError("GitHub API error {Status} for {Url}", resp.StatusCode, url);
                         await _telegramClient.SendMessage(chatId,
-                            $"❌ Failed to fetch `{username}`’s repos. Status: {resp.StatusCode}");
+                            $"❌ Failed to fetch `{username}`’s repos. Status: {resp.StatusCode}", cancellationToken: cancellationToken);
                         return;
                     }
 
                     var arr = JsonSerializer.Deserialize<JsonElement[]>(
-                        await resp.Content.ReadAsStringAsync()
+                        await resp.Content.ReadAsStringAsync(cancellationToken)
                     ) ?? Array.Empty<JsonElement>();
 
                     if (arr.Length == 0) 
@@ -88,7 +88,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                 {
                     await _telegramClient.SendMessage(chatId,
                         $"📂 User `{username}` has no public repositories.",
-                        parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+                        parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
                     return;
                 }
 
@@ -129,14 +129,14 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                     await _telegramClient.SendMessage(
                         chatId: chatId,
                         text: sb.ToString(),
-                        parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown);
+                        parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown, cancellationToken: cancellationToken);
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error in UserReposCommand for user {UserId}", message.From!.Id);
                 await _telegramClient.SendMessage(chatId,
-                    "❌ Unexpected error occurred. Please try again later or contact support.");
+                    "❌ Unexpected error occurred. Please try again later or contact support.", cancellationToken: cancellationToken);
             }
         }
     }

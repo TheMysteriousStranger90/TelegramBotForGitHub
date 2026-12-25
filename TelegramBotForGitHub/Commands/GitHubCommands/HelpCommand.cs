@@ -60,10 +60,10 @@ public class HelpCommand : TextBasedCommand
 
     public HelpCommand(ITelegramBotClient telegramClient) => _telegramClient = telegramClient;
 
-    public override async Task Execute(Message message) =>
+    public override async Task Execute(Message message, CancellationToken cancellationToken) =>
         await _telegramClient.SendMessage(
             chatId: message.Chat.Id,
             text: HelpMessage,
             parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-            cancellationToken: CancellationToken.None);
+            cancellationToken: cancellationToken);
 }

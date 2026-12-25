@@ -26,7 +26,8 @@ public class SetupWebhookFunction
 
     [Function("SetupWebhook")]
     public async Task<HttpResponseData> Run(
-        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "setup/webhook")] HttpRequestData req)
+        [HttpTrigger(AuthorizationLevel.Function, "post", Route = "setup/webhook")] HttpRequestData req,
+        CancellationToken cancellationToken)
     {
         _logger.LogInformation("Setting up Telegram webhook");
 
@@ -34,7 +35,7 @@ public class SetupWebhookFunction
         {
             var webhookUrl = $"{_bot.BaseUrl}/api/webhook/telegram";
             
-            await _telegramBotClient.SetWebhook(webhookUrl);
+            await _telegramBotClient.SetWebhook(webhookUrl, cancellationToken: cancellationToken);
             
             _logger.LogInformation("Telegram webhook set to {WebhookUrl}", webhookUrl);
 
@@ -48,7 +49,7 @@ public class SetupWebhookFunction
                 message = "Telegram webhook has been set successfully"
             };
             
-            await response.WriteStringAsync(System.Text.Json.JsonSerializer.Serialize(result));
+            await response.WriteStringAsync(System.Text.Json.JsonSerializer.Serialize(result), cancellationToken);
             return response;
         }
         catch (Exception ex)
@@ -64,7 +65,7 @@ public class SetupWebhookFunction
                 message = "Failed to set the Telegram webhook. See the logs for details."
             };
             
-            await response.WriteStringAsync(System.Text.Json.JsonSerializer.Serialize(result));
+            await response.WriteStringAsync(System.Text.Json.JsonSerializer.Serialize(result), cancellationToken);
             return response;
         }
     }

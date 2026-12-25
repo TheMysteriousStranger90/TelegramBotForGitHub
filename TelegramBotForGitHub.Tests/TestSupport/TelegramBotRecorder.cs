@@ -16,8 +16,9 @@ internal sealed class TelegramBotRecorder
     public TelegramBotRecorder()
     {
         _client.Setup(c => c.SendRequest(It.IsAny<IRequest<Message>>(), It.IsAny<CancellationToken>()))
-            .Callback((IRequest<Message> request, CancellationToken _) =>
+            .Callback((IRequest<Message> request, CancellationToken cancellationToken) =>
             {
+                Tokens.Add(cancellationToken);
                 if (request is SendMessageRequest message)
                 {
                     Sent.Add(message);
@@ -32,6 +33,8 @@ internal sealed class TelegramBotRecorder
     public ITelegramBotClient Client => _client.Object;
 
     public List<SendMessageRequest> Sent { get; } = [];
+
+    public List<CancellationToken> Tokens { get; } = [];
 
     public int GetMeCalls { get; private set; }
 }

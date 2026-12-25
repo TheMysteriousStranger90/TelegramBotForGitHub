@@ -33,7 +33,7 @@ public class SubscribeCommand : TextBasedCommand
         _logger = logger;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var parts = message.Text?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
@@ -48,7 +48,7 @@ public class SubscribeCommand : TextBasedCommand
                       "• `/subscribe microsoft/dotnet push,pull_request`\n\n" +
                       "**Available events:** push, pull_request, issues",
                 parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
             return;
         }
 
@@ -61,7 +61,7 @@ public class SubscribeCommand : TextBasedCommand
                 text: "❌ Invalid repository format. Use: `owner/repository`\n\n" +
                       "**Example:** `microsoft/dotnet`",
                 parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
             return;
         }
 
@@ -79,7 +79,7 @@ public class SubscribeCommand : TextBasedCommand
                     chatId: message.Chat.Id,
                     text: "❌ Invalid events. Available events: `push`, `pull_request`, `issues`",
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
                 return;
             }
         }
@@ -90,18 +90,18 @@ public class SubscribeCommand : TextBasedCommand
             var chatId = message.Chat.Id;
             var repositoryUrl = $"https://github.com/{repository}";
 
-            var isAuthorized = await _authService.IsUserAuthorizedAsync(userId);
+            var isAuthorized = await _authService.IsUserAuthorizedAsync(userId, cancellationToken);
             if (!isAuthorized)
             {
                 await _telegramClient.SendMessage(
                     chatId: chatId,
                     text: "🔐 You need to authorize first. Use `/auth` command to connect your GitHub account.",
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
                 return;
             }
 
-            var existingSubscription = await _dbService.GetSubscriptionAsync(chatId, repositoryUrl);
+            var existingSubscription = await _dbService.GetSubscriptionAsync(chatId, repositoryUrl, cancellationToken);
 
             if (existingSubscription != null)
             {
@@ -113,13 +113,13 @@ public class SubscribeCommand : TextBasedCommand
                         text:
                         $"ℹ️ You are already subscribed to **{repository}** for these events: {string.Join(", ", events)}.",
                         parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                        cancellationToken: CancellationToken.None);
+                        cancellationToken: cancellationToken);
                     return;
                 }
 
                 existingSubscription.Events = events;
                 existingSubscription.IsActive = true;
-                await _dbService.UpdateSubscriptionAsync(existingSubscription);
+                await _dbService.UpdateSubscriptionAsync(existingSubscription, cancellationToken);
 
                 await _telegramClient.SendMessage(
                     chatId: chatId,
@@ -127,7 +127,7 @@ public class SubscribeCommand : TextBasedCommand
                           $"**Events:** {string.Join(", ", events)}\n\n" +
                           $"You'll receive notifications for these events.",
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
             }
             else
             {
@@ -138,7 +138,7 @@ public class SubscribeCommand : TextBasedCommand
                     Events = events
                 };
 
-                await _dbService.CreateSubscriptionAsync(subscription);
+                await _dbService.CreateSubscriptionAsync(subscription, cancellationToken);
 
                 var webhookUrl = $"{_bot.BaseUrl}/api/webhook/github";
                 var responseMessage = $"✅ **Subscribed to {repository}**\n\n" +
@@ -155,7 +155,7 @@ public class SubscribeCommand : TextBasedCommand
                     chatId: chatId,
                     text: responseMessage,
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
             }
         }
         catch (Exception ex)
@@ -166,7 +166,7 @@ public class SubscribeCommand : TextBasedCommand
                 chatId: message.Chat.Id,
                 text: $"❌ Failed to subscribe to {repository}\n\n" +
                       $"Please try again later.",
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
         }
     }
 }

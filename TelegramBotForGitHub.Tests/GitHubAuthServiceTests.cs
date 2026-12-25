@@ -43,11 +43,11 @@ public class GitHubAuthServiceTests
             CreatedAt = DateTime.UtcNow
         };
 
-        _dbServiceMock.Setup(x => x.GetGitHubTokenAsync(userId))
+        _dbServiceMock.Setup(x => x.GetGitHubTokenAsync(userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(token);
 
         // Act
-        var result = await _service.IsUserAuthorizedAsync(userId);
+        var result = await _service.IsUserAuthorizedAsync(userId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.True(result);
@@ -58,11 +58,11 @@ public class GitHubAuthServiceTests
     {
         // Arrange
         var userId = 123L;
-        _dbServiceMock.Setup(x => x.GetGitHubTokenAsync(userId))
+        _dbServiceMock.Setup(x => x.GetGitHubTokenAsync(userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((GitHubOAuthToken?)null);
 
         // Act
-        var result = await _service.IsUserAuthorizedAsync(userId);
+        var result = await _service.IsUserAuthorizedAsync(userId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result);
@@ -75,7 +75,7 @@ public class GitHubAuthServiceTests
         var userId = 123L;
 
         // Act
-        var url = await _service.GetAuthorizationUrl(userId);
+        var url = await _service.GetAuthorizationUrl(userId, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Contains("github.com/login/oauth/authorize", url);
@@ -88,11 +88,11 @@ public class GitHubAuthServiceTests
     {
         // Arrange
         GitHubAuthState? stored = null;
-        _dbServiceMock.Setup(x => x.CreateAuthStateAsync(It.IsAny<GitHubAuthState>()))
-            .Callback<GitHubAuthState>(state => stored = state);
+        _dbServiceMock.Setup(x => x.CreateAuthStateAsync(It.IsAny<GitHubAuthState>(), It.IsAny<CancellationToken>()))
+            .Callback<GitHubAuthState, CancellationToken>((state, _) => stored = state);
 
         // Act
-        await _service.GetAuthorizationUrl(123L);
+        await _service.GetAuthorizationUrl(123L, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(_timeProvider.GetUtcNow().UtcDateTime.AddMinutes(10), stored?.ExpiresAt);
@@ -108,11 +108,11 @@ public class GitHubAuthServiceTests
             State = "state",
             ExpiresAt = _timeProvider.GetUtcNow().UtcDateTime.AddMinutes(10)
         };
-        _dbServiceMock.Setup(x => x.GetAuthStateAsync("state")).ReturnsAsync(state);
+        _dbServiceMock.Setup(x => x.GetAuthStateAsync("state", It.IsAny<CancellationToken>())).ReturnsAsync(state);
         _timeProvider.Advance(TimeSpan.FromMinutes(11));
 
         // Act
-        var token = await _service.ExchangeCodeForTokenAsync("code", "state");
+        var token = await _service.ExchangeCodeForTokenAsync("code", "state", TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Null(token);
@@ -126,9 +126,9 @@ public class GitHubAuthServiceTests
         var userId = 123L;
 
         // Act
-        await _service.LogoutUserAsync(userId);
+        await _service.LogoutUserAsync(userId, TestContext.Current.CancellationToken);
 
         // Assert
-        _dbServiceMock.Verify(x => x.DeactivateUserTokenAsync(userId), Times.Once);
+        _dbServiceMock.Verify(x => x.DeactivateUserTokenAsync(userId, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -25,12 +25,12 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
             _logger = logger;
         }
 
-        public override async Task Execute(Message message)
+        public override async Task Execute(Message message, CancellationToken cancellationToken)
         {
             try
             {
                 var chatId = message.Chat.Id;
-                var logs = await _dbService.GetNotificationLogsAsync(chatId);
+                var logs = await _dbService.GetNotificationLogsAsync(chatId, cancellationToken);
 
                 if (logs == null || !logs.Any())
                 {
@@ -39,7 +39,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                         text: "📭 **No recent notifications**\n\n" +
                               "You haven't received any GitHub notifications yet.",
                         parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                        cancellationToken: CancellationToken.None);
+                        cancellationToken: cancellationToken);
                     return;
                 }
 
@@ -60,7 +60,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                     chatId: chatId,
                     text: sb.ToString(),
                     parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
             }
             catch (Exception ex)
             {
@@ -68,7 +68,7 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                 await _telegramClient.SendMessage(
                     chatId: message.Chat.Id,
                     text: "❌ Failed to retrieve your notification history. Please try again later.",
-                    cancellationToken: CancellationToken.None);
+                    cancellationToken: cancellationToken);
             }
         }
     }

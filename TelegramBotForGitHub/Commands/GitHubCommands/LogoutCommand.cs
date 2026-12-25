@@ -18,11 +18,11 @@ public class LogoutCommand : TextBasedCommand
         _authService = authService;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var userId = message.From!.Id;
 
-        var isAuthorized = await _authService.IsUserAuthorizedAsync(userId);
+        var isAuthorized = await _authService.IsUserAuthorizedAsync(userId, cancellationToken);
 
         if (!isAuthorized)
         {
@@ -31,11 +31,11 @@ public class LogoutCommand : TextBasedCommand
                 text: "ℹ️ You are not currently logged in to GitHub.\n\n" +
                       "Use `/auth` to authorize with GitHub.",
                 parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: CancellationToken.None);
+                cancellationToken: cancellationToken);
             return;
         }
 
-        await _authService.LogoutUserAsync(userId);
+        await _authService.LogoutUserAsync(userId, cancellationToken);
 
         await _telegramClient.SendMessage(
             chatId: message.Chat.Id,
@@ -44,6 +44,6 @@ public class LogoutCommand : TextBasedCommand
                   "Use `/auth` to login again when you're ready.\n\n" +
                   "Thank you for using TelegramBotForGitHub! 👋",
             parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-            cancellationToken: CancellationToken.None);
+            cancellationToken: cancellationToken);
     }
 }

@@ -30,25 +30,25 @@ public class MyNotificationsCommand : TextBasedCommand
         _logger = logger;
     }
 
-    public override async Task Execute(Message message)
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
         var chatId = message.Chat.Id;
         var userId = message.From!.Id;
 
-        if (!await _authService.IsUserAuthorizedAsync(userId))
+        if (!await _authService.IsUserAuthorizedAsync(userId, cancellationToken))
         {
             await _telegramClient.SendMessage(chatId,
                 "🔐 You need to authorize with GitHub first! Use `/auth`.",
-                parseMode: ParseMode.Markdown);
+                parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
             return;
         }
 
-        var token = await _authService.GetUserTokenAsync(userId);
+        var token = await _authService.GetUserTokenAsync(userId, cancellationToken);
         if (token == null)
         {
             await _telegramClient.SendMessage(chatId,
                 "❌ Unable to retrieve your GitHub token. Try `/logout` + `/auth`.",
-                parseMode: ParseMode.Markdown);
+                parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
             return;
         }
 
@@ -61,26 +61,26 @@ public class MyNotificationsCommand : TextBasedCommand
         {
             _logger.LogInformation("Fetching notifications for user {UserId}", userId);
             var url = "https://api.github.com/notifications?per_page=50";
-            var resp = await _httpClient.GetAsync(url);
+            var resp = await _httpClient.GetAsync(url, cancellationToken);
 
             if (!resp.IsSuccessStatusCode)
             {
                 _logger.LogError("GitHub API error {Status} fetching notifications.", resp.StatusCode);
                 await _telegramClient.SendMessage(chatId,
                     $"❌ Failed to fetch your notifications. Status: {resp.StatusCode}",
-                    parseMode: ParseMode.Markdown);
+                    parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
                 return;
             }
 
             var notifications = JsonSerializer
-                                    .Deserialize<JsonElement[]>(await resp.Content.ReadAsStringAsync())
+                                    .Deserialize<JsonElement[]>(await resp.Content.ReadAsStringAsync(cancellationToken))
                                 ?? Array.Empty<JsonElement>();
 
             if (notifications.Length == 0)
             {
                 await _telegramClient.SendMessage(chatId,
                     "🎉 No unread notifications! You’re all caught up.",
-                    parseMode: ParseMode.Markdown);
+                    parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
                 return;
             }
 
@@ -122,7 +122,7 @@ public class MyNotificationsCommand : TextBasedCommand
                 await _telegramClient.SendMessage(
                     chatId,
                     sb.ToString(),
-                    parseMode: ParseMode.Markdown);
+                    parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
             }
         }
         catch (Exception ex)
@@ -130,7 +130,7 @@ public class MyNotificationsCommand : TextBasedCommand
             _logger.LogError(ex, "MyNotificationsCommand unexpected error for user {UserId}", userId);
             await _telegramClient.SendMessage(chatId,
                 "❌ An unexpected error occurred while fetching your notifications.",
-                parseMode: ParseMode.Markdown);
+                parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
         }
     }
 }

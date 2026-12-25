@@ -20,7 +20,7 @@ namespace TelegramBotForGitHub.Commands.Core
             _logger = logger;
         }
 
-        public async Task Execute(Message message)
+        public async Task Execute(Message message, CancellationToken cancellationToken)
         {
             if (message?.Text == null)
             {
@@ -39,7 +39,7 @@ namespace TelegramBotForGitHub.Commands.Core
 
                 // In a group, "/help@another_bot" is meant for the other bot.
                 if (CommandText.Parse(message.Text)?.Mention is { } mention &&
-                    !await _botIdentity.IsMentionedAsync(mention))
+                    !await _botIdentity.IsMentionedAsync(mention, cancellationToken))
                 {
                     _logger.LogInformation("CommandHandler: The command is addressed to another bot. Skipping.");
                     return;
@@ -57,7 +57,7 @@ namespace TelegramBotForGitHub.Commands.Core
                     _logger.LogInformation("CommandHandler: Executing command {CommandType} for user {UserId}",
                         commandToExecute.GetType().Name, userId);
 
-                    await commandToExecute.Execute(message);
+                    await commandToExecute.Execute(message, cancellationToken);
 
                     _logger.LogInformation("CommandHandler: Command {CommandType} executed successfully for user {UserId}",
                         commandToExecute.GetType().Name, userId);
