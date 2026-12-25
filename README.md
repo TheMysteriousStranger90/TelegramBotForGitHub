@@ -28,7 +28,7 @@ This is a **Telegram bot** built with **.NET 8 Azure Functions (Isolated Worker 
 - **Database**: Azure Table Storage
 - **API Clients**:
   - `Telegram.Bot` for Telegram Bot API
-  - `Octokit` for GitHub REST API
+  - `HttpClient` for GitHub REST API
 - **Tooling**:
   - **Azurite**: Local Azure Storage emulator.
   - **Ngrok**: Exposes local endpoints to the internet for webhook testing.
