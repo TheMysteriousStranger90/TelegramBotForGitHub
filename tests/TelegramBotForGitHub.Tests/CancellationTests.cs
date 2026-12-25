@@ -82,7 +82,7 @@ public sealed class CancellationTests
     public async Task ExchangeCodeForTokenAsync_WhenCancelledDuringGitHubCall_CancelsTheCall()
     {
         // Arrange
-        _db.Setup(d => d.GetAuthStateAsync("state", _source.Token))
+        _db.Setup(d => d.TakeAuthStateAsync("state", _source.Token))
             .ReturnsAsync(new GitHubAuthState { UserId = 5, State = "state", ExpiresAt = DateTime.UtcNow.AddMinutes(5) });
         var service = new GitHubAuthService(
             _db.Object,

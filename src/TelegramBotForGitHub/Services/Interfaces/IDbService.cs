@@ -7,12 +7,18 @@ namespace TelegramBotForGitHub.Services.Interfaces
         // GitHub OAuth Methods
         Task<GitHubOAuthToken?> GetGitHubTokenAsync(long userId, CancellationToken cancellationToken);
         Task CreateOrUpdateTokenAsync(GitHubOAuthToken token, CancellationToken cancellationToken);
-        Task DeactivateUserTokenAsync(long userId, CancellationToken cancellationToken);
+
+        /// <summary>Overwrites the token it was read from. Returns false when the row has changed or gone since then.</summary>
+        Task<bool> ReplaceTokenAsync(GitHubOAuthToken token, CancellationToken cancellationToken);
+
+        /// <summary>Returns false when there is no row, or its version is not the given one. Null means any version.</summary>
+        Task<bool> DeleteTokenAsync(long userId, string? version, CancellationToken cancellationToken);
 
         // GitHub Auth State Methods
         Task CreateAuthStateAsync(GitHubAuthState authState, CancellationToken cancellationToken);
-        Task<GitHubAuthState?> GetAuthStateAsync(string state, CancellationToken cancellationToken);
-        Task UpdateAuthStateAsync(GitHubAuthState authState, CancellationToken cancellationToken);
+
+        /// <summary>Returns the state and deletes it, so that only one caller ever gets it.</summary>
+        Task<GitHubAuthState?> TakeAuthStateAsync(string state, CancellationToken cancellationToken);
 
         // Chat Subscription Methods
         Task<List<ChatSubscription>> GetSubscriptionsAsync(string repositoryUrl, CancellationToken cancellationToken);

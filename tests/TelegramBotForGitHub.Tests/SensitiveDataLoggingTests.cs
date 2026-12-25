@@ -156,7 +156,7 @@ public sealed class SensitiveDataLoggingTests
     private static GitHubAuthService CreateAuthService(RecordingLogger<GitHubAuthService> logger, string tokenResponse)
     {
         var db = new Mock<IDbService>();
-        db.Setup(d => d.GetAuthStateAsync(State, It.IsAny<CancellationToken>()))
+        db.Setup(d => d.TakeAuthStateAsync(State, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new GitHubAuthState { UserId = 5, State = State, ExpiresAt = DateTime.UtcNow.AddMinutes(5) });
         var httpClient = new HttpClient(new StubHttpMessageHandler(request =>
             new HttpResponseMessage(HttpStatusCode.OK)

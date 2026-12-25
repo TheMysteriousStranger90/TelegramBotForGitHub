@@ -105,6 +105,12 @@ After changing it, run `bot.ps1` or call `POST /api/setup/webhook` again so that
 ### Run the Application:
 You can run the project from your IDE (Visual Studio, Rider, VS Code) or using the PowerShell script `src/TelegramBotForGitHub/bot.ps1`.
 
+### Run the tests:
+```bash
+dotnet test
+```
+Docker must be running: the storage tests start a temporary Azurite container.
+
 ## Contributing
 Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
 

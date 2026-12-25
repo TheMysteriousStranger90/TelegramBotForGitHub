@@ -1,32 +1,26 @@
-﻿using Newtonsoft.Json;
-
-namespace TelegramBotForGitHub.Models;
+﻿namespace TelegramBotForGitHub.Models;
 
 public class GitHubOAuthToken
 {
-    [JsonProperty("id")]
-    public string Id { get; set; }
-        
-    [JsonProperty("userId")]
     public long UserId { get; set; }
-        
-    [JsonProperty("accessToken")]
+
     public string AccessToken { get; set; } = string.Empty;
-        
-    [JsonProperty("tokenType")]
+
+    /// <summary>Null when the GitHub App issues tokens that never expire.</summary>
+    public string? RefreshToken { get; set; }
+
     public string TokenType { get; set; } = "bearer";
-        
-    [JsonProperty("scope")]
+
     public string Scope { get; set; } = string.Empty;
-        
-    [JsonProperty("createdAt")]
+
     public DateTime CreatedAt { get; set; }
-        
-    [JsonProperty("isActive")]
+
+    public DateTime? ExpiresAt { get; set; }
+
+    public DateTime? RefreshTokenExpiresAt { get; set; }
+
     public bool IsActive { get; set; } = true;
 
-    public GitHubOAuthToken()
-    {
-        Id = Guid.NewGuid().ToString();
-    }
+    /// <summary>Version of the stored row. Lets a writer notice that someone else changed it.</summary>
+    public string? Version { get; set; }
 }

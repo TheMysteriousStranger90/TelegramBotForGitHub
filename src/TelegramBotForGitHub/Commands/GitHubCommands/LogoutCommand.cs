@@ -1,6 +1,7 @@
 ﻿using Telegram.Bot;
 using Telegram.Bot.Types;
 using TelegramBotForGitHub.Commands.Core;
+using TelegramBotForGitHub.Services;
 using TelegramBotForGitHub.Services.Interfaces;
 
 namespace TelegramBotForGitHub.Commands.GitHubCommands;
@@ -22,28 +23,32 @@ public class LogoutCommand : TextBasedCommand
     {
         var userId = message.From!.Id;
 
-        var isAuthorized = await _authService.IsUserAuthorizedAsync(userId, cancellationToken);
-
-        if (!isAuthorized)
+        var text = await _authService.LogoutUserAsync(userId, cancellationToken) switch
         {
-            await _telegramClient.SendMessage(
-                chatId: message.Chat.Id,
-                text: "ℹ️ You are not currently logged in to GitHub.\n\n" +
-                      "Use `/auth` to authorize with GitHub.",
-                parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: cancellationToken);
-            return;
-        }
+            LogoutResult.Revoked =>
+                """
+                ✅ Successfully logged out!
 
-        await _authService.LogoutUserAsync(userId, cancellationToken);
+                Your GitHub authorization has been revoked.
+                Use /auth to login again when you're ready.
 
-        await _telegramClient.SendMessage(
-            chatId: message.Chat.Id,
-            text: "✅ **Successfully logged out!**\n\n" +
-                  "Your GitHub authorization has been revoked.\n" +
-                  "Use `/auth` to login again when you're ready.\n\n" +
-                  "Thank you for using TelegramBotForGitHub! 👋",
-            parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-            cancellationToken: cancellationToken);
+                Thank you for using TelegramBotForGitHub! 👋
+                """,
+            LogoutResult.NotConfirmed =>
+                """
+                ⚠️ The bot has deleted your GitHub token, but GitHub did not confirm that it is revoked.
+
+                To be sure, revoke the access yourself: https://github.com/settings/apps/authorizations
+                Use /auth to login again when you're ready.
+                """,
+            _ =>
+                """
+                ℹ️ You are not currently logged in to GitHub.
+
+                Use /auth to authorize with GitHub.
+                """
+        };
+
+        await _telegramClient.SendMessage(message.Chat.Id, text, cancellationToken: cancellationToken);
     }
 }

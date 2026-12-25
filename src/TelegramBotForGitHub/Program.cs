@@ -18,7 +18,7 @@ builder.Services.AddHttpClient();
 builder.Services.AddSingleton<ITelegramBotClient>(provider =>
     new TelegramBotClient(provider.GetRequiredService<IOptions<TelegramConfiguration>>().Value.Token));
 builder.Services.AddSingleton<BotIdentity>();
-builder.Services.AddScoped<IDbService, TableStorageService>();
+builder.Services.AddBotStorage();
 builder.Services.AddScoped<ITelegramService, TelegramService>();
 builder.Services.AddScoped<IGitHubAuthService, GitHubAuthService>();
 builder.Services.AddScoped<CommandHandler>();

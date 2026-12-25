@@ -1,7 +1,7 @@
-﻿using Azure;
+﻿using System.Security.Cryptography;
+using Azure;
 using Azure.Data.Tables;
-using Microsoft.Extensions.Options;
-using TelegramBotForGitHub.Models.Configuration;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 using TelegramBotForGitHub.Models;
 using TelegramBotForGitHub.Services.Interfaces;
@@ -10,98 +10,83 @@ namespace TelegramBotForGitHub.Services
 {
     public class TableStorageService : IDbService
     {
-        private readonly TableServiceClient _tableServiceClient;
         private readonly TableClient _tableClient;
+        private readonly IDataProtectionProvider _dataProtection;
         private readonly TimeProvider _timeProvider;
         private readonly ILogger<TableStorageService> _logger;
 
         public TableStorageService(
-            IOptions<TableStorageConfiguration> options,
+            TableClient tableClient,
+            IDataProtectionProvider dataProtection,
             TimeProvider timeProvider,
             ILogger<TableStorageService> logger)
         {
+            _tableClient = tableClient;
+            _dataProtection = dataProtection;
             _timeProvider = timeProvider;
             _logger = logger;
-
-            _tableServiceClient = new TableServiceClient(options.Value.ConnectionString);
-            _tableClient = _tableServiceClient.GetTableClient(options.Value.TableName);
-
-            _tableClient.CreateIfNotExists();
         }
         
         #region GitHub OAuth Methods
 
         public async Task<GitHubOAuthToken?> GetGitHubTokenAsync(long userId, CancellationToken cancellationToken)
         {
-            try
+            var response = await _tableClient.GetEntityIfExistsAsync<GitHubOAuthTokenEntity>(
+                GitHubOAuthTokenEntity.Partition, userId.ToString(), cancellationToken: cancellationToken);
+            if (!response.HasValue)
             {
-                _logger.LogInformation("TableStorageService: Getting GitHub token for user {UserId}", userId);
-                
-                var response = await _tableClient.GetEntityAsync<GitHubOAuthTokenEntity>("GitHubOAuthToken", userId.ToString(), cancellationToken: cancellationToken);
-                var token = response.Value.ToGitHubOAuthToken();
-                
-                _logger.LogInformation("TableStorageService: Token query completed for user {UserId}, found: {Found}", 
-                    userId, token != null);
-                
-                return token;
-            }
-            catch (RequestFailedException ex) when (ex.Status == 404)
-            {
-                _logger.LogInformation("TableStorageService: No token found for user {UserId}", userId);
                 return null;
             }
-            catch (RequestFailedException ex) when (ex.Status == 503)
+
+            try
             {
-                _logger.LogWarning(ex, "TableStorageService: Table Storage service unavailable when getting GitHub token for {UserId}", userId);
-                throw new InvalidOperationException(
-                    "Database service is temporarily unavailable. Please try again later.", ex);
+                return response.Value!.ToGitHubOAuthToken(CreateProtector(userId).Unprotect);
             }
-            catch (Exception ex)
+            catch (CryptographicException ex)
             {
-                _logger.LogError(ex, "TableStorageService: Error getting GitHub token for {UserId}", userId);
-                throw;
+                // Written before encryption was added, or the encryption keys are lost or unavailable.
+                _logger.LogWarning(ex, "The stored GitHub token of user {UserId} cannot be decrypted", userId);
+                return null;
             }
         }
 
         public async Task CreateOrUpdateTokenAsync(GitHubOAuthToken token, CancellationToken cancellationToken)
         {
+            await _tableClient.UpsertEntityAsync(
+                ToEntity(token), TableUpdateMode.Replace, cancellationToken);
+            _logger.LogInformation("GitHub token saved for user {UserId}", token.UserId);
+        }
+
+        public async Task<bool> ReplaceTokenAsync(GitHubOAuthToken token, CancellationToken cancellationToken)
+        {
+            var version = token.Version ?? throw new ArgumentException("The token was not read from storage.", nameof(token));
+
             try
             {
-                var entity = GitHubOAuthTokenEntity.FromGitHubOAuthToken(token);
-                await _tableClient.UpsertEntityAsync(entity, cancellationToken: cancellationToken);
-                _logger.LogInformation("GitHub token saved for user {UserId}", token.UserId);
+                var response = await _tableClient.UpdateEntityAsync(
+                    ToEntity(token), new ETag(version), TableUpdateMode.Replace, cancellationToken);
+                token.Version = response.Headers.ETag?.ToString();
+                return true;
             }
-            catch (RequestFailedException ex) when (ex.Status == 503)
+            catch (RequestFailedException ex) when (ex.Status is 404 or 412)
             {
-                _logger.LogWarning(ex, "Table Storage service unavailable when saving GitHub token for {UserId}",
-                    token.UserId);
-                throw new InvalidOperationException(
-                    "Database service is temporarily unavailable. Please try again later.", ex);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error saving GitHub token for {UserId}", token.UserId);
-                throw;
+                return false;
             }
         }
 
-        public async Task DeactivateUserTokenAsync(long userId, CancellationToken cancellationToken)
-        {
-            try
-            {
-                var token = await GetGitHubTokenAsync(userId, cancellationToken);
-                if (token != null)
-                {
-                    token.IsActive = false;
-                    await CreateOrUpdateTokenAsync(token, cancellationToken);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error deactivating GitHub token for {UserId}", userId);
-                throw;
-            }
-        }
+        public async Task<bool> DeleteTokenAsync(long userId, string? version, CancellationToken cancellationToken) =>
+            await TryDeleteAsync(
+                GitHubOAuthTokenEntity.Partition,
+                userId.ToString(),
+                version is null ? ETag.All : new ETag(version),
+                cancellationToken);
+
+        private GitHubOAuthTokenEntity ToEntity(GitHubOAuthToken token) =>
+            GitHubOAuthTokenEntity.FromGitHubOAuthToken(token, CreateProtector(token.UserId).Protect);
+
+        // The user ID is part of the key, so a row copied to another user does not decrypt.
+        private IDataProtector CreateProtector(long userId) =>
+            _dataProtection.CreateProtector("GitHubOAuthToken.v1", userId.ToString());
 
         #endregion
 
@@ -109,72 +94,48 @@ namespace TelegramBotForGitHub.Services
 
         public async Task CreateAuthStateAsync(GitHubAuthState authState, CancellationToken cancellationToken)
         {
-            try
+            // Only the latest link works. This also clears links that nobody opened.
+            var earlier = _tableClient.QueryAsync<GitHubAuthStateEntity>(
+                entity => entity.PartitionKey == GitHubAuthStateEntity.Partition && entity.UserId == authState.UserId,
+                cancellationToken: cancellationToken);
+            await foreach (var entity in earlier)
             {
-                var entity = GitHubAuthStateEntity.FromGitHubAuthState(authState);
-                await _tableClient.AddEntityAsync(entity, cancellationToken: cancellationToken);
-                _logger.LogInformation("Auth state created for user {UserId}", authState.UserId);
+                await TryDeleteAsync(entity.PartitionKey, entity.RowKey, ETag.All, cancellationToken);
             }
-            catch (RequestFailedException ex) when (ex.Status == 503)
-            {
-                _logger.LogWarning(ex, "Table Storage service unavailable when creating auth state for {UserId}",
-                    authState.UserId);
-                throw new InvalidOperationException(
-                    "Database service is temporarily unavailable. Please try again later.", ex);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error creating auth state for {UserId}", authState.UserId);
-                throw;
-            }
+
+            await _tableClient.AddEntityAsync(GitHubAuthStateEntity.FromGitHubAuthState(authState), cancellationToken);
+            _logger.LogInformation("Auth state created for user {UserId}", authState.UserId);
         }
 
-        public async Task<GitHubAuthState?> GetAuthStateAsync(string state, CancellationToken cancellationToken)
+        public async Task<GitHubAuthState?> TakeAuthStateAsync(string state, CancellationToken cancellationToken)
         {
-            try
+            // The value comes from the URL and becomes a row key, so accept only what the bot issues.
+            if (!Guid.TryParseExact(state, "D", out _))
             {
-                var query = _tableClient.QueryAsync<GitHubAuthStateEntity>(
-                    entity => entity.PartitionKey == "GitHubAuthState" && entity.State == state, cancellationToken: cancellationToken);
-
-                await foreach (var entity in query)
-                {
-                    return entity.ToGitHubAuthState();
-                }
-
                 return null;
             }
-            catch (RequestFailedException ex) when (ex.Status == 503)
-            {
-                _logger.LogWarning(ex, "Table Storage service unavailable when getting auth state");
-                throw new InvalidOperationException(
-                    "Database service is temporarily unavailable. Please try again later.", ex);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting auth state");
-                throw;
-            }
+
+            var response = await _tableClient.GetEntityIfExistsAsync<GitHubAuthStateEntity>(
+                GitHubAuthStateEntity.Partition, state, cancellationToken: cancellationToken);
+
+            return response.HasValue &&
+                   await TryDeleteAsync(GitHubAuthStateEntity.Partition, state, response.Value!.ETag, cancellationToken)
+                ? response.Value.ToGitHubAuthState()
+                : null;
         }
 
-        public async Task UpdateAuthStateAsync(GitHubAuthState authState, CancellationToken cancellationToken)
+        private async Task<bool> TryDeleteAsync(
+            string partitionKey, string rowKey, ETag etag, CancellationToken cancellationToken)
         {
             try
             {
-                var entity = GitHubAuthStateEntity.FromGitHubAuthState(authState);
-                await _tableClient.UpsertEntityAsync(entity, cancellationToken: cancellationToken);
-                _logger.LogInformation("Auth state updated for user {UserId}", authState.UserId);
+                // Azure.Data.Tables does not throw for a missing row, it returns the 404 response.
+                var response = await _tableClient.DeleteEntityAsync(partitionKey, rowKey, etag, cancellationToken);
+                return !response.IsError;
             }
-            catch (RequestFailedException ex) when (ex.Status == 503)
+            catch (RequestFailedException ex) when (ex.Status is 404 or 412)
             {
-                _logger.LogWarning(ex, "Table Storage service unavailable when updating auth state for {UserId}",
-                    authState.UserId);
-                throw new InvalidOperationException(
-                    "Database service is temporarily unavailable. Please try again later.", ex);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error updating auth state for {UserId}", authState.UserId);
-                throw;
+                return false;
             }
         }
 
@@ -222,7 +183,6 @@ namespace TelegramBotForGitHub.Services
                 subscription.CreatedAt = _timeProvider.GetUtcNow().UtcDateTime;
                 subscription.UpdatedAt = _timeProvider.GetUtcNow().UtcDateTime;
                 subscription.IsActive = true;
-                subscription.UserId = subscription.ChatId;
 
                 var entity = ChatSubscriptionEntity.FromChatSubscription(subscription);
                 await _tableClient.AddEntityAsync(entity, cancellationToken: cancellationToken);

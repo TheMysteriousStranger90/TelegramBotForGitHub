@@ -1,29 +1,13 @@
-﻿using Newtonsoft.Json;
+﻿namespace TelegramBotForGitHub.Models;
 
-namespace TelegramBotForGitHub.Models;
-
+/// <summary>A sign-in link that was sent to a user. It works once and only for a short time.</summary>
 public class GitHubAuthState
 {
-    [JsonProperty("id")]
-    public string Id { get; set; }
-        
-    [JsonProperty("userId")]
-    public long UserId { get; set; }
-        
-    [JsonProperty("state")]
     public string State { get; set; } = string.Empty;
-        
-    [JsonProperty("createdAt")]
-    public DateTime CreatedAt { get; set; }
-        
-    [JsonProperty("expiresAt")]
-    public DateTime ExpiresAt { get; set; }
-        
-    [JsonProperty("isUsed")]
-    public bool IsUsed { get; set; } = false;
 
-    public GitHubAuthState()
-    {
-        Id = Guid.NewGuid().ToString();
-    }
+    public long UserId { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public DateTime ExpiresAt { get; set; }
 }

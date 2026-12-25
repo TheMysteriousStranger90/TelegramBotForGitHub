@@ -6,6 +6,8 @@
     </PropertyGroup>
     <ItemGroup>
         <PackageReference Include="Azure.Data.Tables" />
+        <PackageReference Include="Azure.Extensions.AspNetCore.DataProtection.Blobs" />
+        <PackageReference Include="Microsoft.AspNetCore.DataProtection" />
         <PackageReference Include="Microsoft.Azure.Functions.Worker" />
         <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.Http" />
         <PackageReference Include="Microsoft.Extensions.Http" />

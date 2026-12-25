@@ -3,29 +3,28 @@ using Azure.Data.Tables;
 
 namespace TelegramBotForGitHub.Models;
 
+/// <summary>The state itself is the row key, so a callback finds and deletes its row directly.</summary>
 public class GitHubAuthStateEntity : ITableEntity
 {
-    public string PartitionKey { get; set; } = "GitHubAuthState";
+    public const string Partition = "GitHubAuthState";
+
+    public string PartitionKey { get; set; } = Partition;
     public string RowKey { get; set; } = string.Empty;
     public DateTimeOffset? Timestamp { get; set; }
     public ETag ETag { get; set; }
 
     public long UserId { get; set; }
-    public string State { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public DateTime ExpiresAt { get; set; }
-    public bool IsUsed { get; set; } = false;
 
     public static GitHubAuthStateEntity FromGitHubAuthState(GitHubAuthState authState)
     {
         return new GitHubAuthStateEntity
         {
-            RowKey = authState.Id,
+            RowKey = authState.State,
             UserId = authState.UserId,
-            State = authState.State,
             CreatedAt = authState.CreatedAt,
-            ExpiresAt = authState.ExpiresAt,
-            IsUsed = authState.IsUsed
+            ExpiresAt = authState.ExpiresAt
         };
     }
 
@@ -33,12 +32,10 @@ public class GitHubAuthStateEntity : ITableEntity
     {
         return new GitHubAuthState
         {
-            Id = RowKey,
+            State = RowKey,
             UserId = UserId,
-            State = State,
             CreatedAt = CreatedAt,
-            ExpiresAt = ExpiresAt,
-            IsUsed = IsUsed
+            ExpiresAt = ExpiresAt
         };
     }
 }

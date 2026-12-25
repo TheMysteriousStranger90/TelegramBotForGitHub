@@ -134,6 +134,7 @@ public class SubscribeCommand : TextBasedCommand
                 var subscription = new ChatSubscription
                 {
                     ChatId = chatId,
+                    UserId = userId,
                     RepositoryUrl = repositoryUrl,
                     Events = events
                 };

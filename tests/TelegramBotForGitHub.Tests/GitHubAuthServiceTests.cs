@@ -39,7 +39,6 @@ public class GitHubAuthServiceTests
             UserId = userId,
             IsActive = true,
             AccessToken = "token",
-            Id = Guid.NewGuid().ToString(),
             CreatedAt = DateTime.UtcNow
         };
 
@@ -108,7 +107,7 @@ public class GitHubAuthServiceTests
             State = "state",
             ExpiresAt = _timeProvider.GetUtcNow().UtcDateTime.AddMinutes(10)
         };
-        _dbServiceMock.Setup(x => x.GetAuthStateAsync("state", It.IsAny<CancellationToken>())).ReturnsAsync(state);
+        _dbServiceMock.Setup(x => x.TakeAuthStateAsync("state", It.IsAny<CancellationToken>())).ReturnsAsync(state);
         _timeProvider.Advance(TimeSpan.FromMinutes(11));
 
         // Act
@@ -116,19 +115,6 @@ public class GitHubAuthServiceTests
 
         // Assert
         Assert.Null(token);
-        Assert.False(state.IsUsed);
     }
 
-    [Fact]
-    public async Task LogoutUserAsync_CallsDeactivateToken()
-    {
-        // Arrange
-        var userId = 123L;
-
-        // Act
-        await _service.LogoutUserAsync(userId, TestContext.Current.CancellationToken);
-
-        // Assert
-        _dbServiceMock.Verify(x => x.DeactivateUserTokenAsync(userId, It.IsAny<CancellationToken>()), Times.Once);
-    }
 }

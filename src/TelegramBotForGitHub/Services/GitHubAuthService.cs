@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Net.Http.Headers;
+using System.Text;
 using Microsoft.Extensions.Options;
 using TelegramBotForGitHub.Models.Configuration;
 using Microsoft.Extensions.Logging;
@@ -10,6 +11,12 @@ namespace TelegramBotForGitHub.Services
 {
     public class GitHubAuthService : IGitHubAuthService
     {
+        // Refresh a little early, so that the token does not expire in the middle of a command.
+        private static readonly TimeSpan RefreshMargin = TimeSpan.FromMinutes(5);
+
+        // GitHub accepts a refresh token once, so parallel commands must not use the same one.
+        private static readonly SemaphoreSlim RefreshGate = new(1, 1);
+
         private readonly IDbService _dbService;
         private readonly GitHubConfiguration _gitHub;
         private readonly BotConfiguration _bot;
@@ -34,26 +41,8 @@ namespace TelegramBotForGitHub.Services
             _httpClient.Timeout = TimeSpan.FromSeconds(30);
         }
 
-        public async Task<bool> IsUserAuthorizedAsync(long userId, CancellationToken cancellationToken)
-        {
-            try
-            {
-                _logger.LogInformation("Checking authorization for user {UserId}", userId);
-
-                var token = await _dbService.GetGitHubTokenAsync(userId, cancellationToken);
-                return token != null && token.IsActive;
-            }
-            catch (OperationCanceledException)
-            {
-                _logger.LogWarning("Timeout on auth check for user {UserId}", userId);
-                return false;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error checking authorization for user {UserId}", userId);
-                return false;
-            }
-        }
+        public async Task<bool> IsUserAuthorizedAsync(long userId, CancellationToken cancellationToken) =>
+            await GetUserTokenAsync(userId, cancellationToken) is not null;
 
         public async Task<string> GetAuthorizationUrl(long userId, CancellationToken cancellationToken)
         {
@@ -61,7 +50,6 @@ namespace TelegramBotForGitHub.Services
             var now = _timeProvider.GetUtcNow().UtcDateTime;
             var authState = new GitHubAuthState
             {
-                Id = Guid.NewGuid().ToString(),
                 UserId = userId,
                 State = state,
                 CreatedAt = now,
@@ -97,16 +85,10 @@ namespace TelegramBotForGitHub.Services
             {
                 _logger.LogInformation("Exchanging authorization code for a token");
 
-                var authState = await _dbService.GetAuthStateAsync(state, cancellationToken);
+                var authState = await _dbService.TakeAuthStateAsync(state, cancellationToken);
                 if (authState == null)
                 {
-                    _logger.LogWarning("Auth state not found");
-                    return null;
-                }
-
-                if (authState.IsUsed)
-                {
-                    _logger.LogWarning("Auth state already used for user {UserId}", authState.UserId);
+                    _logger.LogWarning("Auth state not found or already used");
                     return null;
                 }
 
@@ -116,60 +98,24 @@ namespace TelegramBotForGitHub.Services
                     return null;
                 }
 
-                authState.IsUsed = true;
-                await _dbService.UpdateAuthStateAsync(authState, cancellationToken);
-
-                var tokenRequest = new
+                var response = await RequestTokenAsync(
+                    new
+                    {
+                        client_id = _gitHub.ClientId,
+                        client_secret = _gitHub.ClientSecret,
+                        code
+                    },
+                    cancellationToken);
+                if (response?.AccessToken is null)
                 {
-                    client_id = _gitHub.ClientId,
-                    client_secret = _gitHub.ClientSecret,
-                    code = code
-                };
-
-                var json = JsonConvert.SerializeObject(tokenRequest);
-                var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-                _httpClient.DefaultRequestHeaders.Clear();
-                _httpClient.DefaultRequestHeaders.Add("Accept", "application/json");
-                _httpClient.DefaultRequestHeaders.Add("User-Agent", "TelegramBotForGitHub");
-
-                var response = await _httpClient.PostAsync("https://github.com/login/oauth/access_token", content, cancellationToken);
-
-                if (!response.IsSuccessStatusCode)
-                {
-                    _logger.LogError("Failed to exchange code for token. Status: {StatusCode}", response.StatusCode);
                     return null;
                 }
 
-                var responseContent = await response.Content.ReadAsStringAsync(cancellationToken);
-                var tokenResponse = JsonConvert.DeserializeObject<dynamic>(responseContent);
+                var token = CreateToken(authState.UserId, response);
 
-                if (tokenResponse?.access_token == null)
-                {
-                    // GitHub answers 200 with an error code here. The rest of the body may hold credentials.
-                    string errorCode = tokenResponse?.error?.ToString() ?? "unknown";
-                    _logger.LogError("No access token in the GitHub response. Error: {ErrorCode}", errorCode);
-                    return null;
-                }
-
-                var token = new GitHubOAuthToken
-                {
-                    Id = Guid.NewGuid().ToString(),
-                    UserId = authState.UserId,
-                    AccessToken = tokenResponse.access_token,
-                    TokenType = tokenResponse.token_type ?? "bearer",
-                    Scope = tokenResponse.scope ?? string.Empty,
-                    CreatedAt = _timeProvider.GetUtcNow().UtcDateTime
-                };
-
-                _logger.LogInformation("Token created for user {UserId} with scopes: {Scopes}", 
-                    authState.UserId, token.Scope);
-
-                await _dbService.CreateOrUpdateTokenAsync(token, cancellationToken);
-
-                var grantedScopes = await GetTokenScopesAsync(token.AccessToken, cancellationToken);
-                _logger.LogInformation("Verified token scopes for user {UserId}: {VerifiedScopes}", 
-                    authState.UserId, string.Join(", ", grantedScopes));
+                // GitHub has already issued the token, so store it even if the app is stopping.
+                await _dbService.CreateOrUpdateTokenAsync(token, CancellationToken.None);
+                _logger.LogInformation("GitHub account connected for user {UserId}", authState.UserId);
 
                 return token;
             }
@@ -177,31 +123,6 @@ namespace TelegramBotForGitHub.Services
             {
                 _logger.LogError(ex, "Error exchanging code for token");
                 return null;
-            }
-        }
-
-        public async Task<string[]> GetTokenScopesAsync(string accessToken, CancellationToken cancellationToken)
-        {
-            try
-            {
-                _httpClient.DefaultRequestHeaders.Clear();
-                _httpClient.DefaultRequestHeaders.Add("Authorization", $"Bearer {accessToken}");
-                _httpClient.DefaultRequestHeaders.Add("User-Agent", "TelegramBotForGitHub");
-                _httpClient.DefaultRequestHeaders.Add("Accept", "application/vnd.github+json");
-
-                var response = await _httpClient.GetAsync("https://api.github.com/user", cancellationToken);
-
-                if (response.Headers.TryGetValues("X-OAuth-Scopes", out var scopes))
-                {
-                    return scopes.First().Split(',').Select(s => s.Trim()).ToArray();
-                }
-
-                return Array.Empty<string>();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting token scopes");
-                return Array.Empty<string>();
             }
         }
 
@@ -236,7 +157,26 @@ namespace TelegramBotForGitHub.Services
         {
             try
             {
-                return await _dbService.GetGitHubTokenAsync(userId, cancellationToken);
+                var token = await _dbService.GetGitHubTokenAsync(userId, cancellationToken);
+                if (token is not { IsActive: true })
+                {
+                    return null;
+                }
+
+                if (IsFresh(token))
+                {
+                    return token;
+                }
+
+                await RefreshGate.WaitAsync(cancellationToken);
+                try
+                {
+                    return await RefreshTokenAsync(userId, cancellationToken);
+                }
+                finally
+                {
+                    RefreshGate.Release();
+                }
             }
             catch (Exception ex)
             {
@@ -245,17 +185,186 @@ namespace TelegramBotForGitHub.Services
             }
         }
 
-        public async Task LogoutUserAsync(long userId, CancellationToken cancellationToken)
+        public async Task<LogoutResult> LogoutUserAsync(long userId, CancellationToken cancellationToken)
         {
+            // An expired token cannot be revoked, but the one it is refreshed to can.
+            var token = await GetUserTokenAsync(userId, cancellationToken);
+            var isRevoked = token is not null && await RevokeTokenAsync(token.AccessToken, cancellationToken);
+            var isDeleted = await _dbService.DeleteTokenAsync(userId, version: null, cancellationToken);
+
+            if (isRevoked)
+            {
+                return LogoutResult.Revoked;
+            }
+
+            return isDeleted ? LogoutResult.NotConfirmed : LogoutResult.NotConnected;
+        }
+
+        /// <summary>Runs under RefreshGate. ETags cover the case when another instance does the same.</summary>
+        private async Task<GitHubOAuthToken?> RefreshTokenAsync(long userId, CancellationToken cancellationToken)
+        {
+            // A command that held the gate before may have refreshed it already.
+            var token = await _dbService.GetGitHubTokenAsync(userId, cancellationToken);
+            if (token is not { IsActive: true })
+            {
+                return null;
+            }
+
+            if (IsFresh(token))
+            {
+                return token;
+            }
+
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            if (token.RefreshToken is null || token.RefreshTokenExpiresAt <= now)
+            {
+                _logger.LogInformation("The GitHub session of user {UserId} has expired", userId);
+                await _dbService.DeleteTokenAsync(userId, token.Version, cancellationToken);
+                return null;
+            }
+
+            var response = await RequestTokenAsync(
+                new
+                {
+                    client_id = _gitHub.ClientId,
+                    client_secret = _gitHub.ClientSecret,
+                    grant_type = "refresh_token",
+                    refresh_token = token.RefreshToken
+                },
+                cancellationToken);
+            if (response?.AccessToken is null)
+            {
+                return await RecoverFromFailedRefreshAsync(token, response?.Error, cancellationToken);
+            }
+
+            var refreshed = CreateToken(userId, response);
+            refreshed.Version = token.Version;
+
+            // The old refresh token no longer works, so store the new one even if the app is stopping.
+            if (await _dbService.ReplaceTokenAsync(refreshed, CancellationToken.None))
+            {
+                _logger.LogInformation("GitHub token refreshed for user {UserId}", userId);
+                return refreshed;
+            }
+
+            // The user logged out or signed in again meanwhile. Nobody will use the new token.
+            await RevokeTokenAsync(refreshed.AccessToken, CancellationToken.None);
+            return await GetFreshStoredTokenAsync(userId, cancellationToken);
+        }
+
+        private async Task<GitHubOAuthToken?> RecoverFromFailedRefreshAsync(
+            GitHubOAuthToken token,
+            string? error,
+            CancellationToken cancellationToken)
+        {
+            if (await GetFreshStoredTokenAsync(token.UserId, cancellationToken) is { } storedByOther)
+            {
+                return storedByOther;
+            }
+
+            if (error == "bad_refresh_token")
+            {
+                await _dbService.DeleteTokenAsync(token.UserId, token.Version, cancellationToken);
+                return null;
+            }
+
+            // GitHub is unavailable. Keep the session: the next command tries again.
+            return token.ExpiresAt > _timeProvider.GetUtcNow().UtcDateTime ? token : null;
+        }
+
+        private async Task<GitHubOAuthToken?> GetFreshStoredTokenAsync(long userId, CancellationToken cancellationToken) =>
+            await _dbService.GetGitHubTokenAsync(userId, cancellationToken) is { IsActive: true } token && IsFresh(token)
+                ? token
+                : null;
+
+        private bool IsFresh(GitHubOAuthToken token) =>
+            token.ExpiresAt is null || token.ExpiresAt > _timeProvider.GetUtcNow().UtcDateTime + RefreshMargin;
+
+        private GitHubOAuthToken CreateToken(long userId, GitHubTokenResponse response)
+        {
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            return new GitHubOAuthToken
+            {
+                UserId = userId,
+                AccessToken = response.AccessToken!,
+                RefreshToken = response.RefreshToken,
+                TokenType = response.TokenType ?? "bearer",
+                Scope = response.Scope ?? string.Empty,
+                CreatedAt = now,
+                ExpiresAt = response.ExpiresIn is { } seconds ? now.AddSeconds(seconds) : null,
+                RefreshTokenExpiresAt = response.RefreshTokenExpiresIn is { } refreshSeconds
+                    ? now.AddSeconds(refreshSeconds)
+                    : null
+            };
+        }
+
+        /// <summary>Returns null when GitHub cannot be reached. Never logs the body: it holds credentials.</summary>
+        private async Task<GitHubTokenResponse?> RequestTokenAsync(object body, CancellationToken cancellationToken)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://github.com/login/oauth/access_token");
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            request.Headers.UserAgent.ParseAdd("TelegramBotForGitHub");
+            request.Content = CreateJsonContent(body);
+
             try
             {
-                await _dbService.DeactivateUserTokenAsync(userId, cancellationToken);
+                using var response = await _httpClient.SendAsync(request, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    _logger.LogError("GitHub token request failed. Status: {StatusCode}", response.StatusCode);
+                    return null;
+                }
+
+                var result = JsonConvert.DeserializeObject<GitHubTokenResponse>(
+                    await response.Content.ReadAsStringAsync(cancellationToken));
+                if (result?.AccessToken is null)
+                {
+                    _logger.LogError(
+                        "No access token in the GitHub response. Error: {ErrorCode}", result?.Error ?? "unknown");
+                }
+
+                return result;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (IsNetworkFailure(ex, cancellationToken))
             {
-                _logger.LogError(ex, "Error logging out user {UserId}", userId);
-                throw;
+                _logger.LogError(ex, "GitHub token request failed");
+                return null;
             }
         }
+
+        private async Task<bool> RevokeTokenAsync(string accessToken, CancellationToken cancellationToken)
+        {
+            var credentials = Convert.ToBase64String(
+                Encoding.UTF8.GetBytes($"{_gitHub.ClientId}:{_gitHub.ClientSecret}"));
+            using var request = new HttpRequestMessage(
+                HttpMethod.Delete, $"https://api.github.com/applications/{_gitHub.ClientId}/token");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            request.Headers.UserAgent.ParseAdd("TelegramBotForGitHub");
+            request.Content = CreateJsonContent(new { access_token = accessToken });
+
+            try
+            {
+                using var response = await _httpClient.SendAsync(request, cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    _logger.LogWarning("GitHub did not revoke the token. Status: {StatusCode}", response.StatusCode);
+                }
+
+                return response.IsSuccessStatusCode;
+            }
+            catch (Exception ex) when (IsNetworkFailure(ex, cancellationToken))
+            {
+                _logger.LogWarning(ex, "GitHub did not revoke the token");
+                return false;
+            }
+        }
+
+        // HttpClient reports its own timeout as a cancellation.
+        private static bool IsNetworkFailure(Exception ex, CancellationToken cancellationToken) =>
+            ex is HttpRequestException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested);
+
+        private static StringContent CreateJsonContent(object body) =>
+            new(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
     }
 }
