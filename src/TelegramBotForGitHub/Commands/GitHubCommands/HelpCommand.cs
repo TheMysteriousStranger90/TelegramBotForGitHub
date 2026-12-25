@@ -31,30 +31,34 @@ public class HelpCommand : TextBasedCommand
 /userrepos &lt;username&gt; - Show user's repositories
 /userissues &lt;username&gt; - Show user's issues
 /userpullrequests &lt;username&gt; - Show user's pull requests
-/usernotifications &lt;username&gt; - Show user's notifications
+/usernotifications &lt;username&gt; - Show open mentions of the user
 
 <b>Repository Management:</b>
 /subrepos - List your subscribed repositories
-/subscribe &lt;repo&gt; - Subscribe to repository notifications
-/unsubscribe &lt;repo&gt; - Unsubscribe from repository
-/subnotifications - List your subscribed notifications
+/subscribe &lt;owner/repo&gt; [events] - Subscribe to repository notifications
+/unsubscribe &lt;owner/repo&gt; - Unsubscribe from repository
+/subnotifications - Show the latest notifications
 
 <b>Examples:</b>
-/subscribe microsoft/dotnet
-/unsubscribe microsoft/dotnet
+<code>/subscribe microsoft/dotnet</code>
+<code>/subscribe microsoft/dotnet push,release</code>
+<code>/subscribe microsoft/dotnet all</code>
+<code>/unsubscribe microsoft/dotnet</code>
 
 <b>Notification Types:</b>
-• 🔄 Push events
-• 🔀 Pull requests (opened, closed, merged)
-• 🐛 Issues (opened, closed, reopened)
-• ⭐ Stars and forks
-• 🚀 Releases
-• ✅ CI/CD status updates
+• 🔄 <code>push</code> - commits, branches and tags
+• 🔀 <code>pull_request</code> - opened, closed, merged
+• 🐛 <code>issues</code> - opened, closed, reopened
+• ⭐ <code>star</code> - new stars
+• 🍴 <code>fork</code> - new forks
+• 🚀 <code>release</code> - published releases
+• ⚙️ <code>workflow_run</code> - results of GitHub Actions
+Without a list you get push, pull_request and issues.
 
 <b>Tips:</b>
 • Use /auth first to connect your GitHub account
 • Subscribe to repositories to get real-time notifications
-• Check /mynotifications regularly for updates";
+• Private repositories need the bot's GitHub App installed";
 
     private readonly ITelegramBotClient _telegramClient;
 

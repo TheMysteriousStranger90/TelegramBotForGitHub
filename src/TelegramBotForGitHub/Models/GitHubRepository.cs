@@ -19,6 +19,9 @@ public class GitHubRepository
     [JsonProperty("description")]
     public string? Description { get; set; }
     
+    [JsonProperty("stargazers_count")]
+    public int StargazersCount { get; set; }
+
     [JsonProperty("private")]
     public bool Private { get; set; }
     

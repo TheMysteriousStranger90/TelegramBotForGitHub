@@ -10,16 +10,26 @@ This is a **Telegram bot** built with **.NET 10 Azure Functions (Isolated Worker
 
 ## Features
 
-- GitHub OAuth authentication via `/auth` and `/logout`
-- Profile commands like `/profile`, `/myrepos`, `/myissues`, `/mypullrequests`
-- Check issues and pull requests for other users.
-- Subscribe/unsubscribe to specific repositories
-- Notification support for specific repositories:
-   - Push events
-   - Pull requests
-   - Issues
+- GitHub sign-in via `/auth` and `/logout`: tokens are encrypted, refreshed automatically and revoked on logout
+- Your own data: `/profile`, `/myrepos`, `/myissues`, `/mypullrequests`
+- Public data of other users: `/userrepos`, `/userissues`, `/userpullrequests`, `/usernotifications`
+- Notifications about the repositories you choose: `/subscribe owner/repo [events]`, `/unsubscribe`, `/subrepos`, `/subnotifications`
 - Supports GitHub webhooks and Telegram webhooks
-- Azure Table Storage used for storing subscriptions
+- Azure Table Storage used for storing subscriptions and tokens
+
+### Events
+
+| Event | Notification about |
+|-------|--------------------|
+| `push` * | Commits, new and deleted branches and tags |
+| `pull_request` * | Opened, reopened, ready for review, closed, merged |
+| `issues` * | Opened, closed, reopened |
+| `star` | New stars |
+| `fork` | New forks |
+| `release` | Published releases and pre-releases |
+| `workflow_run` | Results of GitHub Actions |
+
+\* sent by default. `/subscribe owner/repo all` turns on everything.
 
 ## Technologies
 
@@ -46,10 +56,14 @@ Follow these steps to set up and run the project on your local machine.
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Ngrok Account & CLI](https://ngrok.com/download)
 - A **Telegram Bot**. Create one by talking to [@BotFather](https://t.me/BotFather) and get your API token.
-- A **GitHub OAuth App**. Create one in your GitHub settings:
-  - Go to `Settings` > `Developer settings` > `OAuth Apps` > `New OAuth App`.
-  - **Homepage URL**: Use your ngrok URL (e.g., `https://your-subdomain.ngrok-free.app`).
-  - **Authorization callback URL**: Set it to `https://your-subdomain.ngrok-free.app/api/auth/github/callback`.
+- A **GitHub App**. Create one in `Settings` > `Developer settings` > `GitHub Apps` > `New GitHub App`, with your ngrok URL in place of `<url>`:
+  - **Callback URL**: `<url>/api/auth/github/callback`
+  - **Webhook URL**: `<url>/api/webhook/github`, with a random **secret**
+  - **Repository permissions**, read-only: Actions, Contents, Issues, Metadata, Pull requests
+  - **Subscribe to events**: Fork, Issues, Pull request, Push, Release, Star, Workflow run
+  - Generate a **client secret**, then install the app in the repositories that should send notifications.
+
+GitHub does not let GitHub Apps read the notification inbox, so `/mynotifications` only links to it.
 
 ### Run Azurite Storage Emulator:
    Open a terminal and run the following Docker command to start a local Azurite instance.
@@ -63,7 +77,7 @@ docker run -p 10000:10000 -p 10001:10001 -p 10002:10002 -v c:/azurite:/data mcr.
 ```bash
 ngrok http 7071
 ```
-Ngrok will give you a public Forwarding URL (e.g., https://<random-string>.ngrok-free.app). Copy this URL.
+Ngrok will give you a public Forwarding URL (e.g., https://<random-string>.ngrok-free.app). Copy this URL. It changes after every restart; with a reserved domain run `ngrok http --url=<domain> 7071` and the address stays the same.
 
 ### Configure your settings:
    Create a file named `local.settings.json` in `src/TelegramBotForGitHub`. Paste the content below and fill in your own credentials.
@@ -76,13 +90,9 @@ Ngrok will give you a public Forwarding URL (e.g., https://<random-string>.ngrok
     "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
     "Telegram__Token": "<your-telegram-bot-token>",
     "Telegram__WebhookSecret": "<random string, 32-256 characters: A-Z, a-z, 0-9, _ and ->",
-    "GitHub__Token": "<your-github-token>",
     "GitHub__WebhookSecret": "<your-webhook-secret>",
     "GitHub__ClientId": "<your-github-client-id>",
     "GitHub__ClientSecret": "<your-github-client-secret>",
-    "GitHub__AppId": "<your-github-app-id>",
-    "GitHub__PrivateKey": "<your-github-app-private-key>",
-    "GitHub__RedirectUri": "https://<your-ngrok-subdomain>.ngrok-free.app/api/auth/github/callback",
     "TableStorage__ConnectionString": "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;",
     "TableStorage__TableName": "TelegramBotData",
     "BaseUrl": "https://<your-ngrok-subdomain>.ngrok-free.app"

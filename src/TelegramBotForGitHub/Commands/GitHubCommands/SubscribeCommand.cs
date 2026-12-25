@@ -27,8 +27,10 @@ public sealed class SubscribeCommand(
         <b>Examples:</b>
         • <code>/subscribe microsoft/dotnet</code>
         • <code>/subscribe microsoft/dotnet push,pull_request</code>
+        • <code>/subscribe microsoft/dotnet all</code>
 
         <b>Available events:</b> {EventNames}
+        Without events you get {string.Join(", ", GitHubEvents.Default)}.
         """;
 
     protected override string Pattern => "subscribe";
@@ -55,16 +57,19 @@ public sealed class SubscribeCommand(
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(name => name.ToLowerInvariant())
             .ToHashSet();
-        var unknownEvents = requestedEvents.Except(GitHubEvents.Supported).ToList();
+        var unknownEvents = requestedEvents.Except([.. GitHubEvents.Supported, GitHubEvents.All]).ToList();
         if (unknownEvents.Count > 0)
         {
             var names = TelegramHtml.Truncate(string.Join(", ", unknownEvents), 200);
             return $"❌ Unknown events: {TelegramHtml.Escape(names)}\n<b>Available events:</b> {EventNames}";
         }
 
-        List<string> events = requestedEvents.Count == 0
-            ? [.. GitHubEvents.Supported]
-            : [.. GitHubEvents.Supported.Where(requestedEvents.Contains)];
+        List<string> events = requestedEvents switch
+        {
+            { Count: 0 } => [.. GitHubEvents.Default],
+            _ when requestedEvents.Contains(GitHubEvents.All) => [.. GitHubEvents.Supported],
+            _ => [.. GitHubEvents.Supported.Where(requestedEvents.Contains)]
+        };
 
         var token = message.From is { } user
             ? await authService.GetUserTokenAsync(user.Id, cancellationToken)

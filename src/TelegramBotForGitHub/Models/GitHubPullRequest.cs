@@ -19,6 +19,9 @@ public class GitHubPullRequest
     [JsonProperty("state")]
     public string? State { get; set; }
     
+    [JsonProperty("merged")]
+    public bool? Merged { get; set; }
+
     [JsonProperty("html_url")]
     public string? HtmlUrl { get; set; }
     

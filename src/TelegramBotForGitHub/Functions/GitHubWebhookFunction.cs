@@ -6,6 +6,7 @@ using System.Net;
 using System.Text;
 using System.Security.Cryptography;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using TelegramBotForGitHub.Models;
 using TelegramBotForGitHub.Services;
 using Microsoft.Extensions.Options;
@@ -68,7 +69,7 @@ public class GitHubWebhookFunction
                 return req.CreateResponse(HttpStatusCode.BadRequest);
             }
 
-            await ProcessGitHubEvent(eventType, Encoding.UTF8.GetString(payload), cancellationToken);
+            await ProcessGitHubEventAsync(eventType, Encoding.UTF8.GetString(payload), cancellationToken);
 
             var response = req.CreateResponse(HttpStatusCode.OK);
             response.Headers.Add("Content-Type", "application/json");
@@ -76,8 +77,17 @@ public class GitHubWebhookFunction
             
             return response;
         }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "The GitHub webhook payload is not valid JSON");
+            var response = req.CreateResponse(HttpStatusCode.BadRequest);
+            await response.WriteStringAsync(
+                "Invalid payload. Set the content type of the webhook to application/json.", cancellationToken);
+            return response;
+        }
         catch (Exception ex)
         {
+            // GitHub marks the delivery as failed, so it can be sent again from the settings.
             _logger.LogError(ex, "Error processing GitHub webhook");
             return req.CreateResponse(HttpStatusCode.InternalServerError);
         }
@@ -101,91 +111,71 @@ public class GitHubWebhookFunction
             Encoding.ASCII.GetBytes(expected));
     }
 
-    private async Task ProcessGitHubEvent(string eventType, string body, CancellationToken cancellationToken)
+    private async Task ProcessGitHubEventAsync(string eventType, string body, CancellationToken cancellationToken)
     {
-        try
+        // A ping to a GitHub App has no repository.
+        var repositoryUrl = JObject.Parse(body).SelectToken("repository.html_url")?.Value<string>();
+        if (string.IsNullOrEmpty(repositoryUrl) || !GitHubEvents.Supported.Contains(eventType))
         {
-            var repositoryUrl = ExtractRepositoryUrl(body);
-            if (string.IsNullOrEmpty(repositoryUrl))
-            {
-                _logger.LogWarning("Could not extract repository URL from webhook");
-                return;
-            }
-
-            var subscriptions = await _dbService.GetSubscriptionsAsync(repositoryUrl, cancellationToken);
-            if (!subscriptions.Any())
-            {
-                _logger.LogInformation("No subscriptions found for repository {RepositoryUrl}", repositoryUrl);
-                return;
-            }
-
-            object? eventData = eventType switch
-            {
-                "push" => JsonConvert.DeserializeObject<GitHubPushEvent>(body),
-                "pull_request" => JsonConvert.DeserializeObject<GitHubPullRequestEvent>(body),
-                "issues" => JsonConvert.DeserializeObject<GitHubIssueEvent>(body),
-                _ => null
-            };
-
-            if (eventData == null)
-            {
-                _logger.LogWarning("Unsupported event type: {EventType}", eventType);
-                return;
-            }
-
-            var message = await _telegramService.FormatGitHubNotificationAsync(eventType, eventData);
-
-            foreach (var subscription in subscriptions)
-            {
-                if (subscription.Events.Contains(eventType))
-                {
-                    try
-                    {
-                        await _telegramService.SendNotificationAsync(subscription.ChatId, message, cancellationToken);
-                        
-                        await _dbService.LogNotificationEntityAsync(
-                            new NotificationLogEntity() 
-                            {
-                                ChatId = subscription.ChatId,
-                                RepositoryUrl = repositoryUrl,
-                                EventType = eventType,
-                                Message = message,
-                                Success = true
-                            }, cancellationToken);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error sending notification to chat {ChatId}", subscription.ChatId);
-                        
-                        await _dbService.LogNotificationEntityAsync(
-                            new NotificationLogEntity() 
-                            {
-                                ChatId = subscription.ChatId,
-                                RepositoryUrl = repositoryUrl,
-                                EventType = eventType,
-                                Message = message,
-                                Success = false
-                            }, cancellationToken);
-                    }
-                }
-            }
+            _logger.LogInformation("Ignoring GitHub event {EventType}", eventType);
+            return;
         }
-        catch (Exception ex)
+
+        var chats = (await _dbService.GetSubscriptionsAsync(repositoryUrl, cancellationToken))
+            .Where(subscription => subscription.Events.Contains(eventType))
+            .Select(subscription => subscription.ChatId)
+            .ToList();
+        if (chats.Count == 0)
         {
-            _logger.LogError(ex, "Error processing GitHub event {EventType}", eventType);
+            _logger.LogInformation(
+                "No subscriptions for {EventType} in repository {RepositoryUrl}", eventType, repositoryUrl);
+            return;
+        }
+
+        var message = GitHubNotificationFormatter.Format(eventType, body);
+        if (message is null)
+        {
+            _logger.LogInformation("This action of GitHub event {EventType} needs no notification", eventType);
+            return;
+        }
+
+        foreach (var chatId in chats)
+        {
+            await NotifyAsync(chatId, repositoryUrl, eventType, message, cancellationToken);
         }
     }
 
-    private string? ExtractRepositoryUrl(string body)
+    /// <summary>Never throws: a problem with one chat must not affect the others.</summary>
+    private async Task NotifyAsync(
+        long chatId, string repositoryUrl, string eventType, string message, CancellationToken cancellationToken)
     {
+        var isDelivered = true;
         try
         {
-            var json = JsonConvert.DeserializeObject<dynamic>(body);
-            return json?.repository?.html_url?.ToString();
+            await _telegramService.SendNotificationAsync(chatId, message, cancellationToken);
         }
-        catch
+        catch (Exception ex)
         {
-            return null;
+            _logger.LogError(ex, "Error sending notification to chat {ChatId}", chatId);
+            isDelivered = false;
+        }
+
+        try
+        {
+            await _dbService.LogNotificationEntityAsync(
+                new NotificationLogEntity
+                {
+                    ChatId = chatId,
+                    RepositoryUrl = repositoryUrl,
+                    EventType = eventType,
+                    Message = message,
+                    Success = isDelivered
+                },
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error logging the notification for chat {ChatId}", chatId);
         }
     }
 }

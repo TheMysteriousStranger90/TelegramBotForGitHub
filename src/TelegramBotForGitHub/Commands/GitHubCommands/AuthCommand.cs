@@ -69,8 +69,8 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                 _logger.LogInformation("User {UserId} already authorized", userId);
                 await _bot.EditMessageText(
                     chatId, processing.MessageId,
-                    "✅ You’re already authenticated!\nUse /profile, /myrepos, /subscribe, /mynotifications.",
-                    parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
+                    "✅ You’re already authenticated!\nUse /profile, /myrepos, /subscribe, /status.",
+                    cancellationToken: cancellationToken);
                 return;
             }
 
@@ -88,13 +88,17 @@ namespace TelegramBotForGitHub.Commands.GitHubCommands
                 return;
             }
 
-            var text = $"🔐 *GitHub Authorization Required*\n\n" +
-                       $"[Authorize Here]({url})\n\n" +
-                       $"_Link expires in 10 minutes._";
+            var text = $"""
+                🔐 <b>GitHub Authorization Required</b>
+
+                {TelegramHtml.Link("Authorize Here", url)}
+
+                <i>The link works once and expires in 10 minutes.</i>
+                """;
 
             await _bot.EditMessageText(
                 chatId, processing.MessageId,
-                text, parseMode: ParseMode.Markdown, cancellationToken: cancellationToken);
+                text, parseMode: ParseMode.Html, cancellationToken: cancellationToken);
 
             _logger.LogInformation("Sent auth link to user {UserId}", userId);
         }

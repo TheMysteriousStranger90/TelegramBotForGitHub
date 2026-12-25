@@ -5,6 +5,7 @@ using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using TelegramBotForGitHub.Commands.Core;
 using TelegramBotForGitHub.Commands.GitHubCommands;
+using TelegramBotForGitHub.Models;
 using TelegramBotForGitHub.Services;
 using TelegramBotForGitHub.Tests.TestSupport;
 
@@ -70,6 +71,17 @@ public sealed class CommandRoutingTests
 
         // Assert
         Assert.Contains(expected, Assert.Single(_bot.Sent).Text);
+    }
+
+    [Fact]
+    public async Task Help_NamesEveryEventOfSubscribe()
+    {
+        // Act
+        await CreateHandler().Execute(CreateMessage("/help"), TestContext.Current.CancellationToken);
+
+        // Assert
+        var text = Assert.Single(_bot.Sent).Text;
+        Assert.All(GitHubEvents.Supported, name => Assert.Contains($"<code>{name}</code>", text));
     }
 
     [Fact]

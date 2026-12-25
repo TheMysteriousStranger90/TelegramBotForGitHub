@@ -93,6 +93,20 @@ public sealed class SubscriptionCommandsTests(AzuriteFixture azurite) : IAsyncLi
         Assert.Equal(expected, Assert.Single(await Db.GetChatSubscriptionsAsync(ChatId, Token)).Events);
     }
 
+    [Theory]
+    [InlineData("/subscribe a/b all")]
+    [InlineData("/subscribe a/b push,ALL")]
+    public async Task Subscribe_ToAll_StoresEveryEvent(string text)
+    {
+        // Act
+        await ExecuteAsync(Subscribe(), text);
+
+        // Assert
+        Assert.Equal(
+            ["push", "pull_request", "issues", "star", "fork", "release", "workflow_run"],
+            Assert.Single(await Db.GetChatSubscriptionsAsync(ChatId, Token)).Events);
+    }
+
     [Fact]
     public async Task Subscribe_WithUnknownEvent_NamesItAndStoresNothing()
     {

@@ -19,6 +19,11 @@ internal sealed class TelegramBotRecorder
             .Callback((IRequest<Message> request, CancellationToken cancellationToken) =>
             {
                 Tokens.Add(cancellationToken);
+                if (request is SendMessageRequest { ChatId.Identifier: { } chatId } && chatId == FailingChatId)
+                {
+                    throw new InvalidOperationException("The user blocked the bot");
+                }
+
                 switch (request)
                 {
                     case SendMessageRequest message:
@@ -42,6 +47,9 @@ internal sealed class TelegramBotRecorder
     public List<EditMessageTextRequest> Edited { get; } = [];
 
     public List<CancellationToken> Tokens { get; } = [];
+
+    /// <summary>Messages to this chat fail.</summary>
+    public long? FailingChatId { get; set; }
 
     public int GetMeCalls { get; private set; }
 }

@@ -48,11 +48,11 @@ public class StartCommand : TextBasedCommand
             .AppendLine("• /userrepos &lt;username&gt; - List another user’s repositories")
             .AppendLine("• /userissues &lt;username&gt; - Show a user’s open issues")
             .AppendLine("• /userpullrequests &lt;username&gt; - Show a user’s open pull requests")
-            .AppendLine("• /usernotifications &lt;username&gt; - Show mentions and notifications for a user")
+            .AppendLine("• /usernotifications &lt;username&gt; - Show open mentions of a user")
             .AppendLine()
             .AppendLine("<b>Repository Events:</b>")
             .AppendLine(
-                "We support issues, pull requests, pushes, releases, stars, forks, and CI/CD status updates.")
+                "Pushes, pull requests, issues, stars, forks, releases and CI/CD results. See /help for the event names.")
             .AppendLine()
             .AppendLine("Let’s get started! 🎉")
             .ToString();
