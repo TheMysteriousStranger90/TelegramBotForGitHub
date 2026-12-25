@@ -195,9 +195,9 @@ public sealed class TableStorageServiceTests(AzuriteFixture azurite) : IAsyncLif
             new ChatSubscription { ChatId = -100, UserId = 5, RepositoryUrl = url, Events = ["push"] }, Token);
 
         // Assert
-        var stored = await Db.GetSubscriptionAsync(-100, url, Token);
-        Assert.Equal(5, stored?.UserId);
-        Assert.Equal("-100_aHR0cHM6Ly9naXRodWIuY29tL29jdG9jYXQvaGVsbG8=", stored?.Id);
+        var stored = Assert.Single(await Db.GetChatSubscriptionsAsync(-100, Token));
+        Assert.Equal(5, stored.UserId);
+        Assert.Equal("-100_aHR0cHM6Ly9naXRodWIuY29tL29jdG9jYXQvaGVsbG8=", stored.Id);
     }
 
     private GitHubOAuthToken CreateToken(long userId, string accessToken = AccessToken) =>

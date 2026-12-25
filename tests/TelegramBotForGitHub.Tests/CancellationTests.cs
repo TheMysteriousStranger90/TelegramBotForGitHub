@@ -6,6 +6,7 @@ using Moq;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
 using TelegramBotForGitHub.Commands.Core;
+using TelegramBotForGitHub.Commands.GitHubCommands;
 using TelegramBotForGitHub.Models;
 using TelegramBotForGitHub.Services;
 using TelegramBotForGitHub.Services.Interfaces;
@@ -70,11 +71,12 @@ public sealed class CancellationTests
         foreach (var command in commands)
         {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(
-                () => CreateCommand(command).Execute(CreateMessage("octocat"), _source.Token));
+                () => CreateCommand(command).Execute(
+                    CreateMessage(command == typeof(SubscribeCommand) ? "octocat/hello" : "octocat"), _source.Token));
         }
 
         // Assert
-        Assert.Equal(9, commands.Count);
+        Assert.Equal(10, commands.Count);
         Assert.True(_httpCallsSawCancellation.Count > 0);
         Assert.All(_httpCallsSawCancellation, Assert.True);
     }

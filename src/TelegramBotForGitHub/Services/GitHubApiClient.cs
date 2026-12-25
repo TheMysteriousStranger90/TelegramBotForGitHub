@@ -40,6 +40,14 @@ public sealed class GitHubApiClient(HttpClient httpClient, ILogger<GitHubApiClie
             accessToken,
             cancellationToken);
 
+    /// <param name="fullName">owner/repo in any case. The result holds the official name.</param>
+    public async Task<GitHubResult<GitHubRepositorySummary>> GetRepositoryAsync(
+        string fullName, string accessToken, CancellationToken cancellationToken)
+    {
+        var (result, _) = await GetAsync<GitHubRepositorySummary>($"/repos/{fullName}", accessToken, cancellationToken);
+        return result;
+    }
+
     public Task<GitHubResult<GitHubPage<GitHubNotification>>> GetNotificationsAsync(
         string accessToken, CancellationToken cancellationToken) =>
         GetPageAsync<GitHubNotification>($"/notifications?per_page={MaxItems}", accessToken, cancellationToken);

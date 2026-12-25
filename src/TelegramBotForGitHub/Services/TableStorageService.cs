@@ -148,32 +148,12 @@ namespace TelegramBotForGitHub.Services
             return await GetSubscriptionsForRepositoryAsync(repositoryUrl, cancellationToken);
         }
 
-        public async Task<ChatSubscription?> GetSubscriptionAsync(long chatId, string repositoryUrl, CancellationToken cancellationToken)
-        {
-            try
-            {
-                var rowKey = $"{chatId}_{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(repositoryUrl))}";
-                var response = await _tableClient.GetEntityAsync<ChatSubscriptionEntity>("ChatSubscription", rowKey, cancellationToken: cancellationToken);
-                return response.Value.ToChatSubscription();
-            }
-            catch (RequestFailedException ex) when (ex.Status == 404)
-            {
-                return null;
-            }
-            catch (RequestFailedException ex) when (ex.Status == 503)
-            {
-                _logger.LogWarning(ex, "Table Storage service unavailable when getting subscription for chat {ChatId}",
-                    chatId);
-                throw new InvalidOperationException(
-                    "Database service is temporarily unavailable. Please try again later.", ex);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting subscription for chat {ChatId} and repository {RepositoryUrl}",
-                    chatId, repositoryUrl);
-                throw;
-            }
-        }
+        public async Task DeleteSubscriptionAsync(long chatId, string repositoryUrl, CancellationToken cancellationToken) =>
+            await TryDeleteAsync(
+                "ChatSubscription",
+                ChatSubscriptionEntity.CreateRowKey(chatId, repositoryUrl),
+                ETag.All,
+                cancellationToken);
 
         public async Task CreateSubscriptionAsync(ChatSubscription subscription, CancellationToken cancellationToken)
         {

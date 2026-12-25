@@ -22,9 +22,9 @@ namespace TelegramBotForGitHub.Services.Interfaces
 
         // Chat Subscription Methods
         Task<List<ChatSubscription>> GetSubscriptionsAsync(string repositoryUrl, CancellationToken cancellationToken);
-        Task<ChatSubscription?> GetSubscriptionAsync(long chatId, string repositoryUrl, CancellationToken cancellationToken);
         Task CreateSubscriptionAsync(ChatSubscription subscription, CancellationToken cancellationToken);
         Task UpdateSubscriptionAsync(ChatSubscription subscription, CancellationToken cancellationToken);
+        Task DeleteSubscriptionAsync(long chatId, string repositoryUrl, CancellationToken cancellationToken);
         Task<List<ChatSubscription>> GetChatSubscriptionsAsync(long chatId, CancellationToken cancellationToken);
         Task<List<ChatSubscription>> GetSubscriptionsForRepositoryAsync(string repositoryUrl, CancellationToken cancellationToken);
 

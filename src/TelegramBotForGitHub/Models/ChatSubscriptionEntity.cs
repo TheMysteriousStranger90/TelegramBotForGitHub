@@ -19,13 +19,14 @@ public class ChatSubscriptionEntity : ITableEntity
     public DateTime UpdatedAt { get; set; }
     public long? UserId { get; set; }
 
+    public static string CreateRowKey(long chatId, string repositoryUrl) =>
+        $"{chatId}_{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(repositoryUrl))}";
+
     public static ChatSubscriptionEntity FromChatSubscription(ChatSubscription subscription)
     {
-        var rowKey = $"{subscription.ChatId}_{Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(subscription.RepositoryUrl))}";
-            
-        return new ChatSubscriptionEntity
+return new ChatSubscriptionEntity
         {
-            RowKey = rowKey,
+            RowKey = CreateRowKey(subscription.ChatId, subscription.RepositoryUrl),
             ChatId = subscription.ChatId,
             RepositoryUrl = subscription.RepositoryUrl,
             EventsJson = JsonSerializer.Serialize(subscription.Events),

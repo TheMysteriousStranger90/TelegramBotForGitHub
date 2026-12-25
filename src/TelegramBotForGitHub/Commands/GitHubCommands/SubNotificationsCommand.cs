@@ -1,75 +1,32 @@
-﻿using System.Text;
-using Telegram.Bot;
+﻿using Telegram.Bot;
 using Telegram.Bot.Types;
 using TelegramBotForGitHub.Commands.Core;
+using TelegramBotForGitHub.Models;
 using TelegramBotForGitHub.Services.Interfaces;
-using Microsoft.Extensions.Logging;
 
-namespace TelegramBotForGitHub.Commands.GitHubCommands
+namespace TelegramBotForGitHub.Commands.GitHubCommands;
+
+public sealed class SubNotificationsCommand(ITelegramBotClient telegramClient, IDbService dbService)
+    : GitHubListCommand(telegramClient)
 {
-    public class SubNotificationsCommand : TextBasedCommand
+    protected override string Pattern => "subnotifications";
+
+    public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
-        protected override string Pattern => "subnotifications";
+        var logs = await dbService.GetNotificationLogsAsync(message.Chat.Id, cancellationToken);
+        var listing = logs.Count == 0
+            ? GitHubListing.Text(
+                "📭 <b>No recent notifications</b>\n\nThis chat hasn't received any GitHub notifications yet.")
+            : new GitHubListing("📰 <b>Recent GitHub notifications</b>", [.. logs.Select(Format)], Footer: null);
 
-        private readonly ITelegramBotClient _telegramClient;
-        private readonly IDbService _dbService;
-        private readonly ILogger<SubNotificationsCommand> _logger;
+        await SendAsync(message.Chat.Id, listing, cancellationToken);
+    }
 
-        public SubNotificationsCommand(
-            ITelegramBotClient telegramClient,
-            IDbService dbService,
-            ILogger<SubNotificationsCommand> logger)
-        {
-            _telegramClient = telegramClient;
-            _dbService = dbService;
-            _logger = logger;
-        }
-
-        public override async Task Execute(Message message, CancellationToken cancellationToken)
-        {
-            try
-            {
-                var chatId = message.Chat.Id;
-                var logs = await _dbService.GetNotificationLogsAsync(chatId, cancellationToken);
-
-                if (logs == null || !logs.Any())
-                {
-                    await _telegramClient.SendMessage(
-                        chatId: chatId,
-                        text: "📭 **No recent notifications**\n\n" +
-                              "You haven't received any GitHub notifications yet.",
-                        parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                        cancellationToken: cancellationToken);
-                    return;
-                }
-
-                var sb = new StringBuilder();
-                sb.AppendLine("📰 **Recent GitHub Notifications:**\n");
-
-                foreach (var entry in logs)
-                {
-                    var timeLocal = entry.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
-                    var repoName = entry.RepositoryUrl?
-                                       .Replace("https://github.com/", "") 
-                                   ?? "unknown/unknown";
-                    var evtType = entry.EventType ?? "event";
-                    sb.AppendLine($"• {timeLocal} — **{repoName}** — {evtType}");
-                }
-
-                await _telegramClient.SendMessage(
-                    chatId: chatId,
-                    text: sb.ToString(),
-                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error retrieving notifications for chat {ChatId}", message.Chat.Id);
-                await _telegramClient.SendMessage(
-                    chatId: message.Chat.Id,
-                    text: "❌ Failed to retrieve your notification history. Please try again later.",
-                    cancellationToken: cancellationToken);
-            }
-        }
+    private static string Format(NotificationLogEntity log)
+    {
+        var name = log.RepositoryUrl.Replace("https://github.com/", string.Empty);
+        return $"• {log.CreatedAt:yyyy-MM-dd HH:mm} UTC · {TelegramHtml.Link(name, log.RepositoryUrl)} · " +
+               TelegramHtml.Escape(GitHubEvents.Describe(log.EventType)) +
+               (log.Success ? string.Empty : " · ❌ not delivered");
     }
 }

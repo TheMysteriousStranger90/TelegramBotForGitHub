@@ -13,6 +13,9 @@ public class ChatSubscription
     [JsonProperty("repositoryUrl")]
     public string RepositoryUrl { get; set; } = string.Empty;
         
+    [JsonIgnore]
+    public string RepositoryName => RepositoryUrl.Replace("https://github.com/", string.Empty);
+
     [JsonProperty("events")]
     public List<string> Events { get; set; } = new List<string>();
         

@@ -1,173 +1,165 @@
-﻿using Telegram.Bot;
+﻿using Microsoft.Extensions.Options;
+using Telegram.Bot;
 using Telegram.Bot.Types;
+using Telegram.Bot.Types.Enums;
 using TelegramBotForGitHub.Commands.Core;
 using TelegramBotForGitHub.Models;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using TelegramBotForGitHub.Models.Configuration;
+using TelegramBotForGitHub.Services;
 using TelegramBotForGitHub.Services.Interfaces;
 
 namespace TelegramBotForGitHub.Commands.GitHubCommands;
 
-public class SubscribeCommand : TextBasedCommand
+public sealed class SubscribeCommand(
+    ITelegramBotClient telegramClient,
+    IDbService dbService,
+    IGitHubAuthService authService,
+    GitHubApiClient gitHub,
+    IOptions<BotConfiguration> botOptions) : TextBasedCommand
 {
+    private static readonly string EventNames = string.Join(", ", GitHubEvents.Supported);
+
+    private static readonly string Usage = $"""
+        ❌ Please name a repository.
+
+        <b>Usage:</b> <code>/subscribe owner/repo [events]</code>
+
+        <b>Examples:</b>
+        • <code>/subscribe microsoft/dotnet</code>
+        • <code>/subscribe microsoft/dotnet push,pull_request</code>
+
+        <b>Available events:</b> {EventNames}
+        """;
+
     protected override string Pattern => "subscribe";
-
-    private readonly ITelegramBotClient _telegramClient;
-    private readonly IDbService _dbService;
-    private readonly IGitHubAuthService _authService;
-    private readonly BotConfiguration _bot;
-    private readonly ILogger<SubscribeCommand> _logger;
-
-    public SubscribeCommand(
-        ITelegramBotClient telegramClient,
-        IDbService cosmosDbService,
-        IGitHubAuthService authService,
-        IOptions<BotConfiguration> botOptions,
-        ILogger<SubscribeCommand> logger)
-    {
-        _telegramClient = telegramClient;
-        _dbService = cosmosDbService;
-        _authService = authService;
-        _bot = botOptions.Value;
-        _logger = logger;
-    }
 
     public override async Task Execute(Message message, CancellationToken cancellationToken)
     {
-        var parts = message.Text?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        await telegramClient.SendMessage(
+            message.Chat.Id,
+            await SubscribeAsync(message, cancellationToken),
+            parseMode: ParseMode.Html,
+            linkPreviewOptions: new LinkPreviewOptions { IsDisabled = true },
+            cancellationToken: cancellationToken);
+    }
 
-        if (parts?.Length < 2)
+    private async Task<string> SubscribeAsync(Message message, CancellationToken cancellationToken)
+    {
+        var arguments = message.Text?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+        if (arguments.Length < 2 || RepositoryName.Parse(arguments[1]) is not { } requestedName)
         {
-            await _telegramClient.SendMessage(
-                chatId: message.Chat.Id,
-                text: "❌ Please specify a repository. \n\n" +
-                      "**Usage:** `/subscribe owner/repo [events]`\n\n" +
-                      "**Examples:**\n" +
-                      "• `/subscribe microsoft/dotnet`\n" +
-                      "• `/subscribe microsoft/dotnet push,pull_request`\n\n" +
-                      "**Available events:** push, pull_request, issues",
-                parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: cancellationToken);
-            return;
+            return Usage;
         }
 
-        var repository = parts?[1];
-
-        if (repository != null && (!repository.Contains('/') || repository.Count(c => c == '/') != 1))
+        var requestedEvents = string.Join(',', arguments[2..])
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(name => name.ToLowerInvariant())
+            .ToHashSet();
+        var unknownEvents = requestedEvents.Except(GitHubEvents.Supported).ToList();
+        if (unknownEvents.Count > 0)
         {
-            await _telegramClient.SendMessage(
-                chatId: message.Chat.Id,
-                text: "❌ Invalid repository format. Use: `owner/repository`\n\n" +
-                      "**Example:** `microsoft/dotnet`",
-                parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                cancellationToken: cancellationToken);
-            return;
+            var names = TelegramHtml.Truncate(string.Join(", ", unknownEvents), 200);
+            return $"❌ Unknown events: {TelegramHtml.Escape(names)}\n<b>Available events:</b> {EventNames}";
         }
 
-        var events = new List<string> { "push", "pull_request", "issues" };
-        if (parts != null && parts.Length > 2)
-        {
-            events = parts[2].Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(e => e.Trim().ToLower())
-                .Where(e => new[] { "push", "pull_request", "issues" }.Contains(e))
-                .ToList();
+        List<string> events = requestedEvents.Count == 0
+            ? [.. GitHubEvents.Supported]
+            : [.. GitHubEvents.Supported.Where(requestedEvents.Contains)];
 
-            if (!events.Any())
-            {
-                await _telegramClient.SendMessage(
-                    chatId: message.Chat.Id,
-                    text: "❌ Invalid events. Available events: `push`, `pull_request`, `issues`",
-                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: cancellationToken);
-                return;
-            }
+        var token = message.From is { } user
+            ? await authService.GetUserTokenAsync(user.Id, cancellationToken)
+            : null;
+        if (token is null)
+        {
+            return MyGitHubCommand.NotConnectedText;
         }
 
-        try
+        // Only someone who can see the repository may receive its events.
+        var result = await gitHub.GetRepositoryAsync(requestedName, token.AccessToken, cancellationToken);
+        if (result.Value is not { } repository)
         {
-            var userId = message.From!.Id;
-            var chatId = message.Chat.Id;
-            var repositoryUrl = $"https://github.com/{repository}";
+            return result.Error is GitHubError.NotFound or GitHubError.Forbidden
+                ? $"❌ Repository {TelegramHtml.Code(requestedName)} does not exist, or you have no access to it.\n\n" +
+                  "If it is private, install the bot's GitHub App in it first."
+                : GitHubListing.Describe(result.Error);
+        }
 
-            var isAuthorized = await _authService.IsUserAuthorizedAsync(userId, cancellationToken);
-            if (!isAuthorized)
-            {
-                await _telegramClient.SendMessage(
-                    chatId: chatId,
-                    text: "🔐 You need to authorize first. Use `/auth` command to connect your GitHub account.",
-                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: cancellationToken);
-                return;
-            }
+        var saved = await SaveAsync(message, repository, events, cancellationToken);
 
-            var existingSubscription = await _dbService.GetSubscriptionAsync(chatId, repositoryUrl, cancellationToken);
+        return saved switch
+        {
+            SaveResult.Unchanged =>
+                $"ℹ️ You are already subscribed to {TelegramHtml.Bold(repository.FullName)}: {string.Join(", ", events)}.",
+            SaveResult.Updated => Describe("Updated subscription for", message, repository, events),
+            _ => Describe("Subscribed to", message, repository, events)
+        };
+    }
 
-            if (existingSubscription != null)
-            {
-                if (existingSubscription.IsActive &&
-                    existingSubscription.Events.OrderBy(x => x).SequenceEqual(events.OrderBy(x => x)))
+    private async Task<SaveResult> SaveAsync(
+        Message message,
+        GitHubRepositorySummary repository,
+        List<string> events,
+        CancellationToken cancellationToken)
+    {
+        // GitHub names ignore case, but webhooks carry the official one. Older rows may hold what the user typed.
+        var stored = (await dbService.GetChatSubscriptionsAsync(message.Chat.Id, cancellationToken))
+            .Where(subscription => subscription.RepositoryUrl.Equals(repository.HtmlUrl, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(subscription => subscription.RepositoryUrl == repository.HtmlUrl)
+            .ToList();
+        if (stored.Count == 0)
+        {
+            await dbService.CreateSubscriptionAsync(
+                new ChatSubscription
                 {
-                    await _telegramClient.SendMessage(
-                        chatId: chatId,
-                        text:
-                        $"ℹ️ You are already subscribed to **{repository}** for these events: {string.Join(", ", events)}.",
-                        parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                        cancellationToken: cancellationToken);
-                    return;
-                }
-
-                existingSubscription.Events = events;
-                existingSubscription.IsActive = true;
-                await _dbService.UpdateSubscriptionAsync(existingSubscription, cancellationToken);
-
-                await _telegramClient.SendMessage(
-                    chatId: chatId,
-                    text: $"✅ **Updated subscription for {repository}**\n\n" +
-                          $"**Events:** {string.Join(", ", events)}\n\n" +
-                          $"You'll receive notifications for these events.",
-                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: cancellationToken);
-            }
-            else
-            {
-                var subscription = new ChatSubscription
-                {
-                    ChatId = chatId,
-                    UserId = userId,
-                    RepositoryUrl = repositoryUrl,
+                    ChatId = message.Chat.Id,
+                    UserId = message.From?.Id,
+                    RepositoryUrl = repository.HtmlUrl,
                     Events = events
-                };
-
-                await _dbService.CreateSubscriptionAsync(subscription, cancellationToken);
-
-                var webhookUrl = $"{_bot.BaseUrl}/api/webhook/github";
-                var responseMessage = $"✅ **Subscribed to {repository}**\n\n" +
-                                      $"**Events:** {string.Join(", ", events)}\n\n" +
-                                      $"You'll receive notifications for these events.\n\n";
-
-                if (!string.IsNullOrEmpty(webhookUrl))
-                {
-                    responseMessage +=
-                        $"💡 **Tip:** Configure GitHub webhook to `{webhookUrl}` to receive real-time notifications.\n\n";
-                }
-
-                await _telegramClient.SendMessage(
-                    chatId: chatId,
-                    text: responseMessage,
-                    parseMode: Telegram.Bot.Types.Enums.ParseMode.Markdown,
-                    cancellationToken: cancellationToken);
-            }
+                },
+                cancellationToken);
+            return SaveResult.Created;
         }
-        catch (Exception ex)
+
+        var current = stored[0];
+        var hasOfficialName = current.RepositoryUrl == repository.HtmlUrl;
+        var wasActive = current.IsActive;
+        if (stored.Count == 1 && hasOfficialName && wasActive && current.Events.ToHashSet().SetEquals(events))
         {
-            _logger.LogError(ex, "Error subscribing to repository {Repository} for user {UserId}", repository,
-                message.From?.Id);
-            await _telegramClient.SendMessage(
-                chatId: message.Chat.Id,
-                text: $"❌ Failed to subscribe to {repository}\n\n" +
-                      $"Please try again later.",
-                cancellationToken: cancellationToken);
+            return SaveResult.Unchanged;
         }
+
+        var outdatedUrls = stored.Select(row => row.RepositoryUrl).Where(url => url != repository.HtmlUrl).ToList();
+        current.RepositoryUrl = repository.HtmlUrl;
+        current.Events = events;
+        current.IsActive = true;
+        await dbService.UpdateSubscriptionAsync(current, cancellationToken);
+        foreach (var url in outdatedUrls)
+        {
+            await dbService.DeleteSubscriptionAsync(message.Chat.Id, url, cancellationToken);
+        }
+
+        return wasActive ? SaveResult.Updated : SaveResult.Created;
+    }
+
+    private string Describe(string action, Message message, GitHubRepositorySummary repository, List<string> events)
+    {
+        var privacyNote = repository.Private && message.Chat.Type != ChatType.Private
+            ? "\n\n🔒 The repository is private. Everyone in this chat will see its events."
+            : string.Empty;
+
+        return $"""
+            ✅ <b>{action}</b> {TelegramHtml.Link(repository.FullName, repository.HtmlUrl)}
+
+            <b>Events:</b> {string.Join(", ", events)}{privacyNote}
+
+            💡 Events come from the repositories where the bot's GitHub App is installed, or that have a webhook to {TelegramHtml.Code($"{botOptions.Value.BaseUrl}/api/webhook/github")}.
+            """;
+    }
+
+    private enum SaveResult
+    {
+        Created,
+        Updated,
+        Unchanged
     }
 }
